@@ -55,6 +55,8 @@ async function submitMembership(form: FormData) {
   const message = text(form, 'message');
   const assignedUnitId = text(form, 'assigned_unit_id') || null;
   const declarationAccepted = form.get('declaration_accepted') === 'true';
+  const publicDirectoryConsent = form.get('public_directory_consent') === 'true';
+  const publicPhotoConsent = form.get('public_photo_consent') === 'true';
   const fileValue = form.get('photo');
 
   const digits = mobile.replace(/\D/g, '');
@@ -77,6 +79,7 @@ async function submitMembership(form: FormData) {
     return NextResponse.json({ error: 'पूरा पता, राज्य, जिला और 6 अंकों का पिन कोड भरें।' }, { status: 400 });
   }
   if (!declarationAccepted) return NextResponse.json({ error: 'आवेदन जमा करने से पहले घोषणा स्वीकार करें।' }, { status: 400 });
+  if (!publicDirectoryConsent) return NextResponse.json({ error: 'सार्वजनिक सदस्य सूची की सहमति दर्ज करना आवश्यक है।' }, { status: 400 });
   if (assignedUnitId && !UUID_PATTERN.test(assignedUnitId)) {
     return NextResponse.json({ error: 'संगठन इकाई मान्य नहीं है।' }, { status: 400 });
   }
@@ -171,6 +174,17 @@ async function submitMembership(form: FormData) {
     }
     console.error('Membership application insert failed:', insertError?.code || 'database_error');
     return NextResponse.json({ error: 'आवेदन दर्ज नहीं हो सका। कृपया बाद में प्रयास करें।' }, { status: 503 });
+  }
+
+  if (publicDirectoryConsent || publicPhotoConsent) {
+    const { error: consentError } = await db.from('membership_applications')
+      .update({ public_directory_consent: publicDirectoryConsent, public_photo_consent: publicPhotoConsent }).eq('id', data).eq('status', 'pending');
+    if (consentError) {
+      await db.from('membership_applications').delete().eq('id', data).eq('status', 'pending');
+      await db.storage.from(PHOTO_BUCKET).remove([photoPath]);
+      console.error('Membership photo consent could not be stored:', consentError.code || 'database_error');
+      return NextResponse.json({ error: 'फोटो सहमति सुरक्षित नहीं हो सकी। कृपया दोबारा आवेदन करें।' }, { status: 503 });
+    }
   }
 
   return NextResponse.json({ ok: true, application_id: data }, { status: 201, headers: { 'Cache-Control': 'no-store' } });

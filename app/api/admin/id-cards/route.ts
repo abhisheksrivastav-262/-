@@ -20,7 +20,7 @@ export async function GET() {
 
   const { data: members, error: memberError } = await db
     .from('members')
-    .select('id,user_id,full_name,membership_no,status,unit_id,designation_id,valid_until')
+    .select('id,user_id,full_name,membership_no,status,unit_id,designation_id,valid_until,public_directory_consent,public_directory,public_photo_consent,public_photo,photo_path')
     .in('id', memberIds);
   if (memberError) return NextResponse.json({ error: 'सदस्य कार्ड सूची लोड नहीं हुई।' }, { status: 503 });
 
@@ -56,6 +56,11 @@ export async function GET() {
       full_name: member.full_name,
       membership_no: member.membership_no,
       member_status: member.status,
+      public_directory: member.public_directory === true,
+      public_photo: member.public_photo === true,
+      public_directory_consent: member.public_directory_consent === true,
+      public_photo_consent: member.public_photo_consent === true,
+      has_photo: Boolean(member.photo_path),
       designation: designations.get(member.designation_id) || null,
       unit: units.get(member.unit_id) || null,
       valid_until: member.valid_until || card.valid_until || null,

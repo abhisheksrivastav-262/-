@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 type Application = {
   id: string;
@@ -23,6 +23,9 @@ type Application = {
   referrer_name: string | null;
   referrer_member_no: string | null;
   declaration_accepted: boolean;
+  requested_membership_no: string | null;
+  public_directory_consent: boolean;
+  public_photo_consent: boolean;
   assigned_unit_id: string | null;
   assigned_unit: { id: string; name: string; state: string | null; district: string | null } | null;
   has_photo: boolean;
@@ -60,6 +63,7 @@ export function ApplicationManager() {
   const [photoBusy, setPhotoBusy] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
 
   async function load() {
     setMessage('');
@@ -103,6 +107,23 @@ export function ApplicationManager() {
     } finally {
       setPhotoBusy('');
     }
+  }
+
+  async function replacePhoto(application: Application, file: File | null) {
+    if (!file) return;
+    const form = new FormData();
+    form.set('photo', file);
+    setPhotoBusy(application.id);
+    setMessage('');
+    try {
+      const response = await fetch(`/api/admin/applications/${application.id}/photo`, { method: 'PUT', body: form });
+      const result = await response.json();
+      if (!response.ok) { setMessage(result.error || 'फोटो बदली नहीं गई।'); return; }
+      setPhotoUrls((current) => { const next = { ...current }; delete next[application.id]; return next; });
+      setMessage('नई फोटो सुरक्षित हुई। सार्वजनिक फोटो सहमति फिर से दर्ज करनी होगी।');
+      await load();
+    } catch { setMessage('फोटो बदली नहीं गई। कृपया फिर प्रयास करें।'); }
+    finally { setPhotoBusy(''); }
   }
 
   async function act(application: Application, action: 'advance' | 'approve' | 'reject' | 'keep_pending') {
@@ -157,11 +178,75 @@ export function ApplicationManager() {
     }
   }
 
+  async function saveEdits(event: FormEvent<HTMLFormElement>, application: Application) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    if (!values.assigned_unit_id) delete values.assigned_unit_id;
+    const response = await fetch('/api/admin/applications', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ application_id: application.id, ...values, public_directory_consent: values.public_directory_consent === 'true', public_photo_consent: values.public_photo_consent === 'true' }),
+    });
+    const result = await response.json();
+    if (!response.ok) { setMessage(result.error || 'आवेदन संशोधित नहीं हुआ।'); return; }
+    setMessage('आवेदन की जानकारी सुरक्षित रूप से संशोधित हुई।');
+    await load();
+  }
+
+  async function createApplication(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy('create');
+    setMessage('');
+    try {
+      const form = new FormData(event.currentTarget);
+      form.set('public_photo_consent', form.get('public_photo_consent') === 'true' ? 'true' : 'false');
+      const response = await fetch('/api/admin/applications/create', { method: 'POST', body: form });
+      const result = await response.json();
+      if (!response.ok) { setMessage(result.error || 'आवेदन दर्ज नहीं हुआ।'); return; }
+      event.currentTarget.reset();
+      setCreateOpen(false);
+      setMessage('समिति की ओर से आवेदन दर्ज हुआ; यह अंतिम स्वीकृति तक लंबित रहेगा।');
+      await load();
+    } catch {
+      setMessage('आवेदन दर्ज नहीं हुआ। कृपया फिर प्रयास करें।');
+    } finally { setBusy(''); }
+  }
+
   return <section className="applicationmanager">
     <div className="eyebrow dark">चरणबद्ध सदस्यता कार्यप्रवाह</div>
     <h2>सदस्यता आवेदन समीक्षा</h2>
-    <p>केवल आपके वर्तमान चरण और संगठन क्षेत्र के आवेदन दिखते हैं। निजी फोटो को सीमित समय के सुरक्षित लिंक से खोला जाता है। अंतिम स्वीकृति के बाद ही सदस्यता संख्या जारी होगी।</p>
+    <p>केवल आपके वर्तमान चरण और संगठन क्षेत्र के आवेदन दिखते हैं। आप लंबित विवरण सुधार सकते हैं या आवेदक की ओर से नया फ़ॉर्म दर्ज कर सकते हैं। अंतिम स्वीकृति के बाद ही सदस्यता संख्या जारी होगी।</p>
     {message && <p className="status" role="status">{message}</p>}
+    {(role === 'admin' || role === 'super_admin') && <details className="application-create-panel" open={createOpen} onToggle={(event) => setCreateOpen(event.currentTarget.open)}>
+      <summary>समिति की ओर से किसी सदस्य का आवेदन भरें</summary>
+      <form className="form membership-grid application-create-form" onSubmit={createApplication}>
+        <label>पूरा नाम *<input name="full_name" required minLength={2} maxLength={120}/></label>
+        <label>पिता / माता / जीवनसाथी *<input name="parent_name" required minLength={2} maxLength={120}/></label>
+        <label>जन्म तिथि *<input type="date" name="date_of_birth" required max={new Date().toISOString().slice(0,10)}/></label>
+        <label>लिंग<select name="gender" defaultValue=""><option value="">चुनें</option><option value="male">पुरुष</option><option value="female">महिला</option><option value="other">अन्य</option><option value="prefer_not_to_say">बताना नहीं चाहते</option></select></label>
+        <label>मोबाइल नंबर *<input name="mobile" required inputMode="tel" maxLength={20}/></label>
+        <label>ईमेल *<input name="email" type="email" required maxLength={254}/></label>
+        <label>पता *<input name="address_line1" required minLength={4} maxLength={200}/></label>
+        <label>अतिरिक्त पता<input name="address_line2" maxLength={200}/></label>
+        <label>राज्य *<input name="state" required minLength={2} maxLength={80}/></label>
+        <label>जिला *<input name="district" required minLength={2} maxLength={100}/></label>
+        <label>तहसील<input name="tehsil" maxLength={100}/></label>
+        <label>ब्लॉक<input name="block" maxLength={100}/></label>
+        <label>पिन कोड *<input name="pincode" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6}/></label>
+        <label>संगठन इकाई *<select name="assigned_unit_id" required defaultValue=""><option value="">इकाई चुनें</option>{units.filter((entry) => entry.active).map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</select></label>
+        <label>व्यवसाय<input name="occupation" maxLength={120}/></label>
+        <label>शिक्षा<input name="education" maxLength={120}/></label>
+        <label>संदर्भ देने वाले का नाम<input name="referrer_name" maxLength={120}/></label>
+        <label>संदर्भ सदस्यता संख्या<input name="referrer_member_no" maxLength={40}/></label>
+        <label className="fieldwide">आवेदन का परिचय<textarea name="message" rows={3} maxLength={3000}/></label>
+        <label>सदस्यता संख्या (यदि पहले से आवंटित)<input name="requested_membership_no" maxLength={40}/></label>
+        <label>फोटो (वैकल्पिक, JPG/PNG, अधिकतम 4 MB)<input name="photo" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png"/></label>
+        <label className="application-consent-field"><input type="checkbox" name="declaration_accepted" value="true" required/><span>आवेदक ने जानकारी की घोषणा पढ़कर सहमति दी है। *</span></label>
+        <label className="application-consent-field"><input type="checkbox" name="public_directory_consent" value="true" required/><span>आवेदक की सार्वजनिक सदस्य सूची सहमति दर्ज है। *</span></label>
+        <label className="application-consent-field"><input type="checkbox" name="public_photo_consent" value="true"/><span>अंतिम स्वीकृति के बाद फोटो सार्वजनिक दिखाने की स्पष्ट सहमति दर्ज है।</span></label>
+        <p className="application-membership-number-note">दर्ज सदस्यता संख्या केवल अंतिम स्वीकृति पर लागू होगी। खाली छोड़ने पर स्वीकृति trigger संख्या जारी करेगा।</p>
+        <button className="button gold" disabled={busy === 'create'}>{busy === 'create' ? 'दर्ज हो रहा है…' : 'लंबित आवेदन दर्ज करें ↗'}</button>
+      </form>
+    </details>}
     {items.map((application) => <article className="applicationrow application-review-card" key={application.id}>
       <div className="application-record">
         <div className="application-record-heading">
@@ -176,6 +261,7 @@ export function ApplicationManager() {
               ? <button className="application-photo-placeholder photo-view-button" type="button" disabled={photoBusy === application.id} onClick={() => void showPhoto(application)} aria-label={`${application.full_name} की सुरक्षित फोटो देखें`}><span aria-hidden="true">▧</span><small>{photoBusy === application.id ? 'फोटो खुल रही है…' : 'सुरक्षित फोटो देखें'}</small></button>
               : <div className="application-photo-placeholder"><span aria-hidden="true">▧</span><small>फोटो उपलब्ध नहीं</small></div>}
         </div>
+        <label className="application-photo-replace">फोटो बदलें (JPG/PNG, 4 MB तक)<input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" disabled={photoBusy === application.id} onChange={(event) => { void replacePhoto(application, event.currentTarget.files?.[0] || null); event.currentTarget.value = ''; }}/></label>
         <div className="application-detail-grid">
           <p><b>पिता / माता / जीवनसाथी</b><span>{value(application.parent_name)}</span></p>
           <p><b>जन्म तिथि</b><span>{date(application.date_of_birth)}</span></p>
@@ -188,11 +274,43 @@ export function ApplicationManager() {
           <p className="detail-wide"><b>इच्छित संगठन इकाई</b><span>{application.assigned_unit ? [application.assigned_unit.name, application.assigned_unit.district, application.assigned_unit.state].filter(Boolean).join(', ') : 'केंद्रीय समीक्षा · इकाई निर्धारित नहीं'}</span></p>
           <p><b>संदर्भ देने वाला</b><span>{value(application.referrer_name)}</span></p>
           <p><b>संदर्भ सदस्यता संख्या</b><span>{value(application.referrer_member_no)}</span></p>
+          <p><b>आवंटित की जाने वाली सदस्यता संख्या</b><span>{value(application.requested_membership_no)}</span></p>
+          <p><b>फोटो सार्वजनिक सहमति</b><span>{application.public_photo_consent ? 'हाँ' : 'नहीं'}</span></p>
+          <p><b>सदस्य सूची सहमति</b><span>{application.public_directory_consent ? 'हाँ' : 'नहीं'}</span></p>
           <p><b>जानकारी की घोषणा</b><span>{application.declaration_accepted ? 'स्वीकार की' : 'पुराने आवेदन में दर्ज नहीं'}</span></p>
           <p className="detail-wide"><b>आवेदन तिथि</b><span>{new Date(application.created_at).toLocaleString('hi-IN')}</span></p>
           <p className="detail-wide"><b>परिचय / आवेदन का कारण</b><span className="application-message">{value(application.message)}</span></p>
         </div>
       </div>
+
+      <details className="application-edit-panel">
+        <summary>आवेदन विवरण संशोधित करें</summary>
+        <form className="form membership-grid application-edit-form" onSubmit={(event) => void saveEdits(event, application)}>
+          <label>पूरा नाम<input name="full_name" defaultValue={application.full_name} required minLength={2} maxLength={120}/></label>
+          <label>पिता / माता / जीवनसाथी<input name="parent_name" defaultValue={application.parent_name || ''} required minLength={2} maxLength={120}/></label>
+          <label>मोबाइल<input name="mobile" defaultValue={application.mobile} required maxLength={20}/></label>
+          <label>ईमेल<input name="email" type="email" defaultValue={application.email} required maxLength={254}/></label>
+          <label>जन्म तिथि<input name="date_of_birth" type="date" defaultValue={application.date_of_birth || ''}/></label>
+          <label>लिंग<select name="gender" defaultValue={application.gender || ''}><option value="">चुनें</option><option value="male">पुरुष</option><option value="female">महिला</option><option value="other">अन्य</option><option value="prefer_not_to_say">बताना नहीं चाहते</option></select></label>
+          <label>व्यवसाय<input name="occupation" defaultValue={application.occupation || ''} maxLength={120}/></label>
+          <label>शिक्षा<input name="education" defaultValue={application.education || ''} maxLength={120}/></label>
+          <label>राज्य<input name="state" defaultValue={application.state || ''} maxLength={80}/></label>
+          <label>जिला<input name="district" defaultValue={application.district || ''} maxLength={100}/></label>
+          <label>पिन कोड<input name="pincode" defaultValue={application.pincode || ''} maxLength={6}/></label>
+          <label>पता<input name="address_line1" defaultValue={application.address_line1 || ''} maxLength={200}/></label>
+          <label>अतिरिक्त पता<input name="address_line2" defaultValue={application.address_line2 || ''} maxLength={200}/></label>
+          <label>तहसील<input name="tehsil" defaultValue={application.tehsil || ''} maxLength={100}/></label>
+          <label>ब्लॉक / क्षेत्र<input name="block" defaultValue={application.block || ''} maxLength={100}/></label>
+          <label>संदर्भ देने वाले का नाम<input name="referrer_name" defaultValue={application.referrer_name || ''} maxLength={120}/></label>
+          <label>संदर्भ सदस्यता संख्या<input name="referrer_member_no" defaultValue={application.referrer_member_no || ''} maxLength={40}/></label>
+          <label className="fieldwide">आवेदन का परिचय<textarea name="message" defaultValue={application.message || ''} rows={3} maxLength={3000}/></label>
+          <label>संगठन इकाई<select name="assigned_unit_id" defaultValue={application.assigned_unit_id || ''}><option value="">आवेदन में इकाई निर्धारित नहीं</option>{units.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
+          <label>सदस्यता संख्या (वैकल्पिक)<input name="requested_membership_no" defaultValue={application.requested_membership_no || ''} maxLength={40}/></label>
+          <label className="application-consent-field"><input type="checkbox" name="public_directory_consent" value="true" defaultChecked={application.public_directory_consent}/><span>सार्वजनिक सदस्य सूची में नाम/पद दिखाने की सहमति</span></label>
+          <label className="application-consent-field"><input type="checkbox" name="public_photo_consent" value="true" defaultChecked={application.public_photo_consent}/><span>फोटो वेबसाइट पर सार्वजनिक दिखाने की सहमति</span></label>
+          <button className="button outline darkoutline">परिवर्तन सुरक्षित करें</button>
+        </form>
+      </details>
 
       {role === 'admin' || role === 'super_admin' ? <div className="applicationactions">
         <label>सदस्य इकाई<select value={unit[application.id] ?? application.assigned_unit_id ?? ''} onChange={(event) => setUnit({ ...unit, [application.id]: event.target.value })}>

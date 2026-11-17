@@ -189,7 +189,9 @@ export function PublicForm({ kind }: { kind: 'contact' | 'join' }) {
       </fieldset>
 
       <label className="declaration-check"><input name="declaration_accepted" type="checkbox" value="true" required/><span>मैं पुष्टि करता/करती हूँ कि आवेदन में दी गई जानकारी मेरी जानकारी के अनुसार सही है और समिति इसे सदस्यता समीक्षा के लिए उपयोग कर सकती है। *</span></label>
-      <p className="formhint privacy-note">आवेदन और फोटो सार्वजनिक रूप से प्रकाशित नहीं होंगे। अधिकृत समीक्षक ही इन्हें देख सकेंगे। आवेदन लंबित रहने पर कोई सदस्यता संख्या या QR ID नहीं बनेगी।</p>
+      <label className="declaration-check"><input name="public_directory_consent" type="checkbox" value="true" required/><span>अंतिम स्वीकृति के बाद मेरा नाम, पद और संगठन इकाई वेबसाइट की सार्वजनिक सदस्य सूची में दिखाए जा सकते हैं। *</span></label>
+      <label className="declaration-check"><input name="public_photo_consent" type="checkbox" value="true"/><span>मेरी फोटो भी सार्वजनिक सदस्य सूची में दिखाने की सहमति है। (वैकल्पिक)</span></label>
+      <p className="formhint privacy-note">लंबित आवेदन सार्वजनिक नहीं होंगे। सदस्यता संख्या केवल अंतिम स्वीकृति पर जारी होगी, जब तक समिति द्वारा पहले से दी गई संख्या दर्ज न हो। फोटो सार्वजनिक करना वैकल्पिक है और सार्वजनिक सूची की सहमति बाद में समिति से वापस ली जा सकती है।</p>
       {message && <p className="status wide" role="alert">{message}</p>}
       <button className="button gold submit-application" disabled={busy}>{busy ? 'आवेदन सुरक्षित रूप से जमा हो रहा है…' : 'सदस्यता आवेदन करें'} <span aria-hidden="true">↗</span></button>
     </form>}

@@ -10,7 +10,7 @@ export async function GET() {
 
   const { data, error: queryError } = await db
     .from('membership_applications')
-    .select('id,full_name,parent_name,date_of_birth,gender,occupation,education,mobile,email,state,district,tehsil,block,address_line1,address_line2,pincode,referrer_name,referrer_member_no,declaration_accepted,message,status,approval_stage,assigned_unit_id,photo_path,created_at')
+    .select('id,full_name,parent_name,date_of_birth,gender,occupation,education,mobile,email,state,district,tehsil,block,address_line1,address_line2,pincode,referrer_name,referrer_member_no,declaration_accepted,message,status,approval_stage,assigned_unit_id,requested_membership_no,public_directory_consent,public_photo_consent,photo_path,created_at')
     .eq('status', 'pending')
     .order('created_at', { ascending: false })
     .limit(1000);
@@ -221,7 +221,7 @@ export async function POST(request: Request) {
     createdByThisRequest = true;
   }
 
-  const { data: memberId, error: rpcError } = await db.rpc('approve_membership_application', {
+  const { data: memberId, error: rpcError } = await db.rpc('approve_membership_application_with_details', {
     p_application_id: id,
     p_user_id: targetUser.id,
     p_actor_id: actor.user.id,
@@ -249,4 +249,97 @@ export async function POST(request: Request) {
     delivery_status: 'queued',
   });
   return NextResponse.json({ ok: true, member_id: memberId, notification_logged: !notificationError }, { status: 200 });
+}
+
+export async function PATCH(request: Request) {
+  const { actor, db, error } = await getAdminActor();
+  if (!actor || !db) return NextResponse.json({ error: error || 'अनुमति नहीं है।' }, { status: 403 });
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid body');
+  } catch {
+    return NextResponse.json({ error: 'अमान्य अनुरोध।' }, { status: 400 });
+  }
+  const id = typeof body.application_id === 'string' ? body.application_id : '';
+  if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: 'आवेदन संदर्भ मान्य नहीं है।' }, { status: 400 });
+
+  const { data: app, error: appError } = await db.from('membership_applications')
+    .select('id,status,approval_stage,assigned_unit_id,photo_path')
+    .eq('id', id).maybeSingle();
+  if (appError) return NextResponse.json({ error: 'आवेदन की जाँच नहीं हो सकी।' }, { status: 503 });
+  if (!app || app.status !== 'pending') return NextResponse.json({ error: 'संपादन योग्य लंबित आवेदन नहीं मिला।' }, { status: 404 });
+  if (!await canReviewStage(db, actor, app)) return NextResponse.json({ error: 'यह आवेदन आपके समीक्षा चरण या संगठन क्षेत्र में नहीं है।' }, { status: 403 });
+
+  const allowedText = ['full_name','parent_name','mobile','email','date_of_birth','gender','occupation','education','state','district','tehsil','block','address_line1','address_line2','pincode','referrer_name','referrer_member_no','message','requested_membership_no'] as const;
+  const update: Record<string, unknown> = {};
+  for (const key of allowedText) {
+    if (Object.hasOwn(body, key)) {
+      if (typeof body[key] !== 'string') return NextResponse.json({ error: `आवेदन का ${key} फ़ील्ड सही नहीं है।` }, { status: 400 });
+      const normalized = body[key].trim();
+      update[key] = normalized || null;
+    }
+  }
+  if (Object.hasOwn(body, 'public_photo_consent')) {
+    if (typeof body.public_photo_consent !== 'boolean') return NextResponse.json({ error: 'फोटो सहमति मान्य नहीं है।' }, { status: 400 });
+    if (body.public_photo_consent && !app.photo_path) return NextResponse.json({ error: 'फोटो सहमति के लिए आवेदन में फोटो उपलब्ध होनी चाहिए।' }, { status: 409 });
+    update.public_photo_consent = body.public_photo_consent;
+  }
+  if (Object.hasOwn(body, 'public_directory_consent')) {
+    if (typeof body.public_directory_consent !== 'boolean') return NextResponse.json({ error: 'सदस्य सूची सहमति मान्य नहीं है।' }, { status: 400 });
+    update.public_directory_consent = body.public_directory_consent;
+    if (body.public_directory_consent === false) update.public_photo_consent = false;
+  }
+  if (Object.hasOwn(body, 'assigned_unit_id')) {
+    const unitId = typeof body.assigned_unit_id === 'string' ? body.assigned_unit_id : '';
+    if (!UUID_PATTERN.test(unitId) || !await isUnitInScope(db, actor, unitId)) return NextResponse.json({ error: 'अपने संगठन क्षेत्र की सक्रिय इकाई चुनें।' }, { status: 403 });
+    update.assigned_unit_id = unitId;
+  }
+  const strings = Object.fromEntries(Object.entries(update).filter(([key]) => key !== 'public_photo_consent' && key !== 'assigned_unit_id')) as Record<string, string | null>;
+  if (strings.full_name !== undefined && (strings.full_name === null || strings.full_name.length < 2 || strings.full_name.length > 120)) return NextResponse.json({ error: 'पूरा नाम सही भरें।' }, { status: 400 });
+  if (strings.parent_name !== undefined && (strings.parent_name === null || strings.parent_name.length < 2 || strings.parent_name.length > 120)) return NextResponse.json({ error: 'अभिभावक का नाम सही भरें।' }, { status: 400 });
+  if (strings.mobile !== undefined && (strings.mobile === null || !/^[0-9+ ()-]{8,20}$/.test(strings.mobile) || strings.mobile.replace(/\D/g, '').length < 10)) return NextResponse.json({ error: 'मोबाइल नंबर सही भरें।' }, { status: 400 });
+  if (strings.email !== undefined && (strings.email === null || strings.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(strings.email))) return NextResponse.json({ error: 'ईमेल पता सही भरें।' }, { status: 400 });
+  if (strings.requested_membership_no !== undefined && strings.requested_membership_no !== null && (strings.requested_membership_no.length < 3 || strings.requested_membership_no.length > 40 || /[\u0000-\u001f\u007f]/.test(strings.requested_membership_no))) return NextResponse.json({ error: 'सदस्यता संख्या 3–40 अक्षरों की होनी चाहिए।' }, { status: 400 });
+  if (strings.date_of_birth !== undefined && strings.date_of_birth !== null && !/^\d{4}-\d{2}-\d{2}$/.test(strings.date_of_birth)) return NextResponse.json({ error: 'जन्म तिथि सही भरें।' }, { status: 400 });
+  if (strings.gender !== undefined && strings.gender !== null && !['male','female','other','prefer_not_to_say'].includes(strings.gender)) return NextResponse.json({ error: 'लिंग का विकल्प मान्य नहीं है।' }, { status: 400 });
+  if (strings.occupation !== undefined && strings.occupation !== null && strings.occupation.length > 120) return NextResponse.json({ error: 'व्यवसाय का विवरण बहुत लंबा है।' }, { status: 400 });
+  if (strings.education !== undefined && strings.education !== null && strings.education.length > 120) return NextResponse.json({ error: 'शिक्षा का विवरण बहुत लंबा है।' }, { status: 400 });
+  if (strings.state !== undefined && (strings.state === null || strings.state.length < 2 || strings.state.length > 80)) return NextResponse.json({ error: 'राज्य का नाम सही भरें।' }, { status: 400 });
+  if (strings.district !== undefined && (strings.district === null || strings.district.length < 2 || strings.district.length > 100)) return NextResponse.json({ error: 'जिले का नाम सही भरें।' }, { status: 400 });
+  if (strings.address_line1 !== undefined && (strings.address_line1 === null || strings.address_line1.length < 4 || strings.address_line1.length > 200)) return NextResponse.json({ error: 'पता सही भरें।' }, { status: 400 });
+  if (strings.address_line2 !== undefined && strings.address_line2 !== null && strings.address_line2.length > 200) return NextResponse.json({ error: 'अतिरिक्त पता बहुत लंबा है।' }, { status: 400 });
+  if (strings.pincode !== undefined && (strings.pincode === null || !/^\d{6}$/.test(strings.pincode))) return NextResponse.json({ error: 'छह अंकों का पिन कोड भरें।' }, { status: 400 });
+  if (strings.message !== undefined && strings.message !== null && strings.message.length > 3000) return NextResponse.json({ error: 'आवेदन संदेश बहुत लंबा है।' }, { status: 400 });
+  if (strings.tehsil !== undefined && strings.tehsil !== null && strings.tehsil.length > 100) return NextResponse.json({ error: 'तहसील का नाम बहुत लंबा है।' }, { status: 400 });
+  if (strings.block !== undefined && strings.block !== null && strings.block.length > 100) return NextResponse.json({ error: 'क्षेत्र का नाम बहुत लंबा है।' }, { status: 400 });
+  if (strings.referrer_name !== undefined && strings.referrer_name !== null && strings.referrer_name.length > 120) return NextResponse.json({ error: 'संदर्भ नाम बहुत लंबा है।' }, { status: 400 });
+  if (strings.referrer_member_no !== undefined && strings.referrer_member_no !== null && strings.referrer_member_no.length > 40) return NextResponse.json({ error: 'संदर्भ सदस्यता संख्या बहुत लंबी है।' }, { status: 400 });
+  if (strings.date_of_birth !== undefined && strings.date_of_birth !== null) {
+    const parsed = new Date(`${strings.date_of_birth}T00:00:00.000Z`);
+    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0,10) !== strings.date_of_birth || strings.date_of_birth > new Date().toISOString().slice(0,10)) return NextResponse.json({ error: 'जन्म तिथि सही भरें।' }, { status: 400 });
+  }
+  if (strings.date_of_birth === null) return NextResponse.json({ error: 'जन्म तिथि भरें।' }, { status: 400 });
+  if (!Object.keys(update).length) return NextResponse.json({ error: 'बदलने के लिए कोई जानकारी नहीं मिली।' }, { status: 400 });
+
+  if (typeof update.requested_membership_no === 'string') {
+    const [{ data: member }, { data: duplicate }] = await Promise.all([
+      db.from('members').select('id').eq('membership_no', update.requested_membership_no).maybeSingle(),
+      db.from('membership_applications').select('id').eq('status', 'pending').eq('requested_membership_no', update.requested_membership_no).neq('id', id).maybeSingle(),
+    ]);
+    if (member || duplicate) return NextResponse.json({ error: 'यह सदस्यता संख्या पहले से उपयोग में है।' }, { status: 409 });
+  }
+
+  const { data: updated, error: updateError } = await db.from('membership_applications').update(update)
+    .eq('id', id).eq('status', 'pending').eq('approval_stage', app.approval_stage).select('id');
+  if (updateError) return NextResponse.json({ error: updateError.code === '23505' ? 'ईमेल, मोबाइल या सदस्यता संख्या पहले से दर्ज है।' : 'आवेदन संशोधित नहीं हुआ। Migration 010 लागू है?' }, { status: 503 });
+  if (updated?.length !== 1) return NextResponse.json({ error: 'आवेदन उसी समय बदल गया। फिर से लोड करें।' }, { status: 409 });
+
+  const { error: logError } = await db.from('activity_logs').insert({
+    actor_id: actor.user.id, target_application_id: id, org_unit_id: app.assigned_unit_id,
+    action: 'membership.application.edited', entity_type: 'membership_applications', entity_id: id,
+    details: { fields: Object.keys(update) },
+  });
+  if (logError) console.error('Application edit audit entry failed:', logError.code || 'database_error');
+  return NextResponse.json({ ok: true });
 }

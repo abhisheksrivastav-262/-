@@ -158,6 +158,11 @@ type AdminCardRow = {
   unit: string | null;
   valid_until: string | null;
   status: PublicMembershipStatus;
+  public_directory: boolean;
+  public_photo: boolean;
+  public_directory_consent: boolean;
+  public_photo_consent: boolean;
+  has_photo: boolean;
 };
 
 export function AdminIDCardManager() {
@@ -196,6 +201,19 @@ export function AdminIDCardManager() {
     }
   }
 
+  async function updatePublicProfile(item: AdminCardRow, publicDirectory: boolean, publicPhoto: boolean) {
+    setMessage('');
+    const response = await fetch(`/api/admin/members/${item.member_id}/public-profile`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ public_directory: publicDirectory, public_photo: publicPhoto }),
+    });
+    const result = await response.json();
+    if (!response.ok) { setMessage(result.error || 'वेबसाइट सूची अपडेट नहीं हुई।'); return; }
+    setCards((current) => current.map((card) => card.member_id === item.member_id
+      ? { ...card, public_directory: result.public_directory, public_photo: result.public_photo }
+      : card));
+  }
+
   const filtered = cards.filter((card) => {
     const matchQuery = `${card.full_name} ${card.membership_no || ''} ${card.unit || ''}`.toLowerCase().includes(query.toLowerCase());
     return matchQuery && (filter === 'all' || card.status === filter);
@@ -206,7 +224,7 @@ export function AdminIDCardManager() {
     <div className="id-card-manager-filters"><input aria-label="सदस्य कार्ड खोजें" placeholder="नाम, सदस्यता संख्या या इकाई खोजें" value={query} onChange={(event) => setQuery(event.target.value)}/><select aria-label="कार्ड स्थिति" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">सभी स्थितियाँ</option><option value="Active">सक्रिय</option><option value="Suspended">निलंबित</option><option value="Inactive">निष्क्रिय / समाप्त</option><option value="Invalid">अमान्य</option></select></div>
     {message && <p className="status" role="status">{message}</p>}
     {loading ? <p className="status">ID Card सूची लोड हो रही है…</p> : <div className="id-card-table"><div className="id-card-list-row id-card-list-head"><span>सदस्य</span><span>पदनाम / इकाई</span><span>स्थिति</span><span>कार्य</span></div>
-      {filtered.map((item) => <div className="id-card-list-row" key={item.member_id}><span><b>{item.full_name}</b><small>{item.membership_no || 'सदस्यता संख्या उपलब्ध नहीं'}</small></span><span>{item.designation || '—'}<small>{item.unit || '—'}</small></span><span><i className={`id-card-status-dot status-${item.status.toLowerCase()}`}/>{item.status === 'Inactive' && item.member_status === 'expired' ? 'Expired' : item.status}</span><button className="button outline darkoutline" type="button" onClick={() => void openCard(item.member_id)}>देखें / Reissue ↗</button></div>)}
+      {filtered.map((item) => <div className="id-card-list-row" key={item.member_id}><span><b>{item.full_name}</b><small>{item.membership_no || 'सदस्यता संख्या उपलब्ध नहीं'}</small><small>{item.public_directory ? 'वेबसाइट सदस्य सूची में' : 'वेबसाइट सूची में नहीं'}</small></span><span>{item.designation || '—'}<small>{item.unit || '—'}</small></span><span><i className={`id-card-status-dot status-${item.status.toLowerCase()}`}/>{item.status === 'Inactive' && item.member_status === 'expired' ? 'Expired' : item.status}</span><div className="id-card-admin-actions"><label><input type="checkbox" checked={item.public_directory} disabled={item.member_status !== 'approved' || (!item.public_directory && !item.public_directory_consent)} onChange={(event) => void updatePublicProfile(item, event.target.checked, event.target.checked && item.public_photo)}/> नाम सार्वजनिक</label><label><input type="checkbox" checked={item.public_photo} disabled={item.member_status !== 'approved' || !item.public_directory || !item.has_photo || !item.public_photo_consent} onChange={(event) => void updatePublicProfile(item, item.public_directory, event.target.checked)}/> फोटो सार्वजनिक</label><button className="button outline darkoutline" type="button" onClick={() => void openCard(item.member_id)}>देखें / Reissue ↗</button></div></div>)}
       {!filtered.length && <p className="emptycms">इस सूची में कोई जारी कार्ड नहीं है।</p>}
     </div>}
     {selected && <div className="id-card-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}><div role="dialog" aria-modal="true" aria-label={`${selected.full_name} का ID Card`}><MembershipIDCard card={selected} canReissue onClose={() => setSelected(null)} onReissued={() => { void load(); void openCard(selected.member_id); }}/></div></div>}

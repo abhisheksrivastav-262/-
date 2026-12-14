@@ -80,8 +80,8 @@ export function MembershipIDCard({ card, canReissue = false, onClose, onReissued
     <div className="member-id-card-pair">
       <article className="member-id-card-side member-id-card-front">
         <header className="member-card-header">
-          <img src="/icon.svg" alt="समिति का आधिकारिक चिह्न"/>
-          <div><b>अखिल भारतीय वैदिक</b><strong>धर्म संरक्षक समिति</strong><small>सत्यं वद। धर्मं चर।</small></div>
+          <img src="/images/abvds-logo.png" alt="समिति का आधिकारिक लोगो"/>
+          <div><b>अखिल भारतीय वैदिक धर्म संरक्षक समिति</b><small>सत्यं वद। धर्मं चर।</small><small className="member-card-address">मुख्य कार्यालय: मुखिया गली, भूपतवाला, हरिद्वार, उत्तराखंड - 249410</small></div>
           <span className="member-card-front-label">सदस्य परिचय पत्र</span>
         </header>
         <div className="member-card-front-body">
@@ -91,30 +91,29 @@ export function MembershipIDCard({ card, canReissue = false, onClose, onReissued
           <div className="member-card-person">
             <span className={statusClass(card.status)}><i aria-hidden="true"/> {card.status}</span>
             <h2>{card.full_name}</h2>
-            <p className="member-card-number-label">सदस्यता संख्या</p>
-            <strong className="member-card-number">{card.membership_no}</strong>
+            <div className="member-card-number-panel"><p className="member-card-number-label">सदस्यता संख्या / MEMBERSHIP NO.</p><strong className="member-card-number">{card.membership_no}</strong></div>
             <div className="member-card-fields">
-              <p><small>पदनाम / Designation</small><b>{card.designation || 'सदस्य'}</b></p>
-              <p><small>संगठन इकाई / Unit</small><b>{card.unit || '—'}</b></p>
-              <p><small>मोबाइल / Mobile</small><b>{card.mobile || '—'}</b></p>
+              <p><small>पदनाम</small><b>{card.designation || 'सदस्य'}</b></p>
+              <p><small>संगठन इकाई</small><b>{card.unit || '—'}</b></p>
+              <p><small>मोबाइल</small><b>{card.mobile || '—'}</b></p>
             </div>
           </div>
         </div>
-        <footer className="member-card-front-footer"><span>अखिल भारतीय वैदिक धर्म संरक्षक समिति</span><span>आधिकारिक डिजिटल पहचान पत्र</span></footer>
+        <footer className="member-card-front-footer"><span>सत्यं वद। धर्मं चर।</span><span>आधिकारिक सदस्य पहचान पत्र</span></footer>
       </article>
 
       <article className="member-id-card-side member-id-card-back">
-        <header className="member-card-back-header"><div><b>सदस्यता सत्यापन</b><small>QR Code scan करके वर्तमान स्थिति देखें</small></div><span>ABVDS</span></header>
+        <header className="member-card-back-header"><div><b>सदस्यता सत्यापन</b><small>QR scan करके वर्तमान स्थिति देखें</small></div><span>ABVDS</span></header>
         <div className="member-card-back-body">
           <div className="member-card-qr"><img src={card.qr_image_url} width="118" height="118" alt={`सदस्यता सत्यापन QR ${card.membership_no}`} referrerPolicy="same-origin"/></div>
           <div className="member-card-back-details">
-            <p><small>Issue Date</small><b>{displayDate(card.issued_at)}</b></p>
-            <p><small>Validity</small><b>{displayDate(card.valid_until)}</b></p>
-            <p><small>Current Status</small><b className={statusClass(card.status)}><i aria-hidden="true"/> {card.status}</b></p>
+            <p><small>जारी होने की तिथि</small><b>{displayDate(card.issued_at)}</b></p>
+            <p><small>वैधता</small><b>{displayDate(card.valid_until)}</b></p>
+            <p><small>वर्तमान स्थिति</small><b className={statusClass(card.status)}><i aria-hidden="true"/> {card.status}</b></p>
             <p className="member-card-verify-url">www.vdssamiti.com/verify</p>
           </div>
         </div>
-        <div className="member-card-back-note">यह कार्ड समिति की संपत्ति है। QR Code में व्यक्तिगत विवरण नहीं है। सत्यापन के लिए आधिकारिक वेबसाइट का उपयोग करें।</div>
+        <div className="member-card-back-note">यह कार्ड समिति की संपत्ति है। QR Code में व्यक्तिगत विवरण नहीं है। सत्यापन के लिए आधिकारिक वेबसाइट का उपयोग करें।<br/>मुख्य कार्यालय: मुखिया गली, भूपतवाला, हरिद्वार, उत्तराखंड - 249410</div>
         <footer className="member-card-back-footer"><span>सत्यं वद। धर्मं चर।</span><span>www.vdssamiti.com</span></footer>
       </article>
     </div>
@@ -165,8 +164,132 @@ type AdminCardRow = {
   has_photo: boolean;
 };
 
+type AdminApplicationCandidate = {
+  id: string;
+  full_name: string;
+  parent_name: string | null;
+  date_of_birth: string | null;
+  gender: string | null;
+  occupation: string | null;
+  education: string | null;
+  message: string | null;
+  mobile: string;
+  email: string;
+  state: string | null;
+  district: string | null;
+  tehsil: string | null;
+  block: string | null;
+  address_line1: string | null;
+  address_line2: string | null;
+  pincode: string | null;
+  referrer_name: string | null;
+  referrer_member_no: string | null;
+  requested_membership_no: string | null;
+  approval_stage: string;
+  assigned_unit_id: string | null;
+  assigned_unit: { name: string; district: string | null; state: string | null } | null;
+  has_photo: boolean;
+  application_reference: string;
+};
+
+function applicationValue(value: string | null | undefined) {
+  return value?.trim() || '—';
+}
+
+function applicationDate(value: string | null) {
+  if (!value) return '—';
+  const parsed = new Date(`${value.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString('hi-IN');
+}
+
+function ApplicantIDCardPreview({ application, photoUrl, unit, designation, onClose }: {
+  application: AdminApplicationCandidate;
+  photoUrl: string;
+  unit: string;
+  designation: string;
+  onClose: () => void;
+}) {
+  function printPreview() {
+    const oldTitle = document.title;
+    document.title = `ABVDS-APPLICATION-${application.application_reference}`;
+    window.addEventListener('afterprint', () => { document.title = oldTitle; }, { once: true });
+    window.print();
+  }
+
+  const address = [application.address_line1, application.address_line2, application.block, application.tehsil, application.district, application.state, application.pincode]
+    .filter(Boolean).join(', ') || '—';
+
+  return <div className="id-card-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div role="dialog" aria-modal="true" aria-label={`${application.full_name} का आवेदन ID Card preview`}>
+      <section className="member-id-card-printable application-id-card-preview" aria-label="अस्थायी आवेदन पहचान preview">
+        <div className="member-id-card-toolbar">
+          <div><span className="member-card-status status-inactive"><i aria-hidden="true"/> आवेदन लंबित</span><span className="member-card-toolbar-number">आधिकारिक सदस्यता कार्ड नहीं</span></div>
+          <div className="member-id-card-controls">
+            <button className="button gold" type="button" onClick={printPreview}>PDF सेव / प्रिंट करें</button>
+            <button className="button outline darkoutline" type="button" onClick={printPreview}>प्रिंट करें</button>
+            <button className="member-card-close" type="button" onClick={onClose} aria-label="बंद करें">×</button>
+          </div>
+          <small className="member-card-print-hint">Print dialog में “Save as PDF” चुनें; फिर PDF WhatsApp में attach करें। यह आवेदन preview है, Membership ID नहीं; इसमें सदस्यता संख्या या QR verification नहीं है।</small>
+        </div>
+        <div className="member-id-card-pair">
+          <article className="member-id-card-side member-id-card-front">
+            <header className="member-card-header">
+              <img src="/images/abvds-logo.png" alt="समिति का आधिकारिक लोगो"/>
+              <div><b>अखिल भारतीय वैदिक धर्म संरक्षक समिति</b><small>सत्यं वद। धर्मं चर।</small><small className="member-card-address">मुख्य कार्यालय: मुखिया गली, भूपतवाला, हरिद्वार, उत्तराखंड - 249410</small></div>
+              <span className="member-card-front-label">आवेदन preview</span>
+            </header>
+            <div className="member-card-front-body">
+              <div className="member-card-photo">{photoUrl ? <img src={photoUrl} alt={`${application.full_name} की आवेदन फोटो`} referrerPolicy="no-referrer"/> : <div className="member-card-photo-fallback"><span aria-hidden="true">ॐ</span><small>आवेदन फोटो</small></div>}</div>
+              <div className="member-card-person">
+                <span className="member-card-status status-inactive"><i aria-hidden="true"/> आवेदन लंबित</span>
+                <h2>{application.full_name}</h2>
+                <p className="member-card-number-label">आवेदन संदर्भ</p>
+                <strong className="member-card-number">{application.application_reference}</strong>
+                <div className="member-card-fields">
+                  <p><small>पिता / माता / गुरु</small><b>{application.parent_name || '—'}</b></p>
+                  <p><small>इच्छित पद</small><b>{designation || 'सदस्य'}</b></p>
+                  <p><small>संगठन इकाई</small><b>{unit || 'अंतिम स्वीकृति पर तय होगी'}</b></p>
+                  <p><small>जन्म तिथि</small><b>{applicationDate(application.date_of_birth)}</b></p>
+                  <p><small>मोबाइल</small><b>{application.mobile}</b></p>
+                </div>
+              </div>
+            </div>
+            <footer className="member-card-front-footer"><span>अंतिम स्वीकृति के बाद ही सदस्य ID बनेगी</span><span>आवेदन पूर्वावलोकन</span></footer>
+          </article>
+          <article className="member-id-card-side member-id-card-back applicant-preview-back">
+            <header className="member-card-back-header"><div><b>आवेदन विवरण</b><small>केवल समिति की आंतरिक समीक्षा हेतु</small></div><span>ABVDS</span></header>
+            <div className="applicant-preview-details">
+              <p><small>ईमेल</small><b>{application.email || '—'}</b></p>
+              <p><small>लिंग</small><b>{{ male: 'पुरुष', female: 'महिला', other: 'अन्य', prefer_not_to_say: 'बताना नहीं चाहते' }[application.gender || ''] || '—'}</b></p>
+              <p><small>व्यवसाय / शिक्षा</small><b>{[application.occupation, application.education].filter(Boolean).join(' · ') || '—'}</b></p>
+              <p className="applicant-preview-address"><small>पता</small><b>{address}</b></p>
+              <p><small>संदर्भ देने वाला</small><b>{application.referrer_name || '—'}{application.referrer_member_no ? ` · ${application.referrer_member_no}` : ''}</b></p>
+            </div>
+            <div className="member-card-back-note">यह आवेदन preview है, Membership ID नहीं। सदस्यता संख्या और QR केवल अंतिम स्वीकृति तथा सदस्यता जारी होने के बाद मिलेंगे।</div>
+            <footer className="member-card-back-footer"><span>मुख्य कार्यालय: हरिद्वार, उत्तराखंड - 249410</span><span>vdssamiti.com</span></footer>
+          </article>
+        </div>
+      </section>
+    </div>
+  </div>;
+}
+
 export function AdminIDCardManager() {
   const [cards, setCards] = useState<AdminCardRow[]>([]);
+  const [applications, setApplications] = useState<AdminApplicationCandidate[]>([]);
+  const [selectedApplication, setSelectedApplication] = useState<AdminApplicationCandidate | null>(null);
+  const [applicationPhotoUrl, setApplicationPhotoUrl] = useState('');
+  const [applicationPhotoMessage, setApplicationPhotoMessage] = useState('');
+  const [applicationPhotoLoading, setApplicationPhotoLoading] = useState(false);
+  const [candidateChoice, setCandidateChoice] = useState('');
+  const [approvalUnits, setApprovalUnits] = useState<{ id: string; name: string; state: string | null; district: string | null; active: boolean }[]>([]);
+  const [approvalDesignations, setApprovalDesignations] = useState<{ id: string; name: string }[]>([]);
+  const [approvalUnitId, setApprovalUnitId] = useState('');
+  const [approvalDesignationId, setApprovalDesignationId] = useState('');
+  const [approvalOptionsLoading, setApprovalOptionsLoading] = useState(false);
+  const [approvingAndGenerating, setApprovingAndGenerating] = useState(false);
+  const [approvalMessage, setApprovalMessage] = useState('');
+  const [applicationPreviewVisible, setApplicationPreviewVisible] = useState(false);
   const [selected, setSelected] = useState<MembershipCard | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -176,10 +299,15 @@ export function AdminIDCardManager() {
   async function load() {
     setMessage('');
     try {
-      const response = await fetch('/api/admin/id-cards', { cache: 'no-store' });
-      const result = await response.json();
+      const [response, applicationResponse] = await Promise.all([
+        fetch('/api/admin/id-cards', { cache: 'no-store' }),
+        fetch('/api/admin/applications', { cache: 'no-store' }),
+      ]);
+      const [result, applicationResult] = await Promise.all([response.json(), applicationResponse.json()]);
       if (!response.ok) throw new Error(result.error || 'ID Card सूची लोड नहीं हुई।');
       setCards(result.cards || []);
+      if (applicationResponse.ok) setApplications(applicationResult.applications || []);
+      else setApplications([]);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'ID Card सूची उपलब्ध नहीं है।');
     } finally {
@@ -189,15 +317,124 @@ export function AdminIDCardManager() {
 
   useEffect(() => { void load(); }, []);
 
-  async function openCard(memberId: string) {
+  async function openCard(memberId: string): Promise<boolean> {
     setMessage('');
     try {
       const response = await fetch(`/api/admin/members/${memberId}/id-card`, { cache: 'no-store' });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'ID Card नहीं खुला।');
       setSelected(result.card);
+      return true;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'ID Card नहीं खुला।');
+      return false;
+    }
+  }
+
+  async function chooseCandidate(value: string) {
+    setCandidateChoice(value);
+    setSelectedApplication(null);
+    setApplicationPhotoUrl('');
+    setApplicationPhotoMessage('');
+    setApprovalMessage('');
+    setApplicationPreviewVisible(false);
+    setApprovalUnits([]);
+    setApprovalDesignations([]);
+    setApprovalUnitId('');
+    setApprovalDesignationId('');
+    if (!value) return;
+    if (value.startsWith('member:')) {
+      await openCard(value.slice('member:'.length));
+      return;
+    }
+
+    const applicationId = value.slice('application:'.length);
+    const application = applications.find((item) => item.id === applicationId);
+    if (!application) {
+      setApplicationPhotoMessage('यह आवेदन सूची में उपलब्ध नहीं है। सूची Refresh करें।');
+      return;
+    }
+    setSelectedApplication(application);
+    setApprovalUnitId(application.assigned_unit_id || '');
+    setApprovalOptionsLoading(true);
+    try {
+      const [unitsResponse, designationsResponse] = await Promise.all([
+        fetch('/api/admin/units', { cache: 'no-store' }),
+        fetch('/api/admin/designations', { cache: 'no-store' }),
+      ]);
+      const [unitsResult, designationsResult] = await Promise.all([unitsResponse.json(), designationsResponse.json()]);
+      if (!unitsResponse.ok) throw new Error(unitsResult.error || 'सक्रिय संगठन इकाइयाँ उपलब्ध नहीं हैं।');
+      if (!designationsResponse.ok) throw new Error(designationsResult.error || 'पदनाम उपलब्ध नहीं हैं।');
+      const activeUnits = (unitsResult.units || []).filter((unit: { active?: boolean }) => unit.active === true);
+      setApprovalUnits(activeUnits);
+      setApprovalDesignations(designationsResult.designations || []);
+      if (!activeUnits.length) setApprovalMessage('कोई सक्रिय संगठन इकाई नहीं है। पहले सक्रिय इकाई बनाएँ।');
+    } catch (error) {
+      setApprovalMessage(error instanceof Error ? error.message : 'स्वीकृति विकल्प लोड नहीं हुए।');
+    } finally {
+      setApprovalOptionsLoading(false);
+    }
+    if (!application.has_photo) return;
+    setApplicationPhotoLoading(true);
+    try {
+      const response = await fetch(`/api/admin/applications/${application.id}/photo`, { cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'आवेदन की निजी फोटो उपलब्ध नहीं हुई।');
+      setApplicationPhotoUrl(result.photo_url);
+    } catch (error) {
+      setApplicationPhotoMessage(error instanceof Error ? error.message : 'आवेदन की फोटो नहीं खुली।');
+    } finally {
+      setApplicationPhotoLoading(false);
+    }
+  }
+
+  async function approveAndGenerateCard() {
+    if (!selectedApplication || selectedApplication.approval_stage !== 'pending_admin') return;
+    if (!approvalUnitId) {
+      setApprovalMessage('अंतिम स्वीकृति से पहले सक्रिय संगठन इकाई चुनें।');
+      return;
+    }
+    const confirmed = window.confirm(
+      'यह आवेदन अंतिम रूप से स्वीकृत होगा। सदस्य खाता आमंत्रित/लिंक किया जाएगा और स्वीकृति के बाद ID Card जारी होगा। क्या जारी रखें?',
+    );
+    if (!confirmed) return;
+
+    setApprovingAndGenerating(true);
+    setApprovalMessage('अंतिम स्वीकृति और ID Card जारी करने की प्रक्रिया चल रही है…');
+    try {
+      const response = await fetch('/api/admin/applications', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          application_id: selectedApplication.id,
+          action: 'approve',
+          unit_id: approvalUnitId,
+          designation_id: approvalDesignationId || null,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'आवेदन स्वीकृत नहीं हुआ।');
+
+      const approvedMemberId = typeof result.member_id === 'string' ? result.member_id : '';
+      setSelectedApplication(null);
+      setCandidateChoice('');
+      setApprovalMessage('आवेदन स्वीकृत हो गया। जारी ID Card खोल रहे हैं…');
+      await load();
+      if (approvedMemberId) {
+        const cardOpened = await openCard(approvedMemberId);
+        if (!cardOpened) {
+          setMessage('आवेदन स्वीकृत हुआ, लेकिन ID Card अभी नहीं खुला। जाँचें कि approved-member card issuance migration और trigger लागू हैं।');
+        }
+      }
+    } catch (error) {
+      const failureMessage = error instanceof Error ? error.message : 'स्वीकृति या ID Card जारी नहीं हुआ।';
+      setApprovalMessage(failureMessage);
+      // Keep a printable application identity preview available when final
+      // approval is blocked by Auth email delivery. This preview is expressly
+      // not a membership ID and never receives a membership number or QR.
+      setApplicationPreviewVisible(true);
+    } finally {
+      setApprovingAndGenerating(false);
     }
   }
 
@@ -221,6 +458,70 @@ export function AdminIDCardManager() {
 
   return <section className="admin-id-card-manager">
     <div className="id-card-manager-heading"><div><span className="eyebrow dark">सीमित संगठन क्षेत्र</span><h2>Digital Membership ID Cards</h2><p>सूची server-side organizational scope से filter होती है। Super Admin सभी जारी कार्ड देख सकते हैं।</p></div><button className="button outline darkoutline" type="button" onClick={() => void load()}>↻ Refresh</button></div>
+    <section className="id-card-candidate-panel" aria-label="आवेदनकर्ता या approved member चुनें">
+      <label htmlFor="id-card-candidate">आवेदनकर्ता / सदस्य चुनें</label>
+      <select id="id-card-candidate" value={candidateChoice} onChange={(event) => void chooseCandidate(event.target.value)}>
+        <option value="">नाम चुनें…</option>
+        {applications.length > 0 && <optgroup label="लंबित आवेदन — केवल विवरण देखें">
+          {applications.map((application) => <option value={`application:${application.id}`} key={`application-${application.id}`}>
+            {application.full_name} · {application.application_reference}
+          </option>)}
+        </optgroup>}
+        {cards.filter((card) => card.member_status === 'approved').length > 0 && <optgroup label="Final approved members — ID Card उपलब्ध">
+          {cards.filter((card) => card.member_status === 'approved').map((card) => <option value={`member:${card.member_id}`} key={`member-${card.member_id}`}>
+            {card.full_name} · {card.membership_no || 'सदस्यता संख्या उपलब्ध नहीं'}
+          </option>)}
+        </optgroup>}
+      </select>
+      {selectedApplication && <div className="id-card-applicant-preview">
+        {applicationPhotoUrl
+          ? <img src={applicationPhotoUrl} alt="आवेदनकर्ता की निजी photo" referrerPolicy="no-referrer"/>
+          : <div className="id-card-applicant-photo-placeholder">{applicationPhotoLoading ? 'फोटो खुल रही है…' : selectedApplication.has_photo ? 'फोटो उपलब्ध नहीं खुली' : 'फोटो उपलब्ध नहीं'}</div>}
+        <div className="id-card-applicant-information">
+          <h3>{selectedApplication.full_name}</h3>
+          <p className="id-card-approval-note">आवेदन लंबित है ({selectedApplication.approval_stage.replaceAll('_', ' ')}). अंतिम स्वीकृति और जारी membership number के बाद ही ID Card बनेगा। नीचे से उसी स्क्रीन पर अंतिम approval पूरा कर सकते हैं।</p>
+          <dl>
+            <div><dt>आवेदन संदर्भ</dt><dd>{selectedApplication.application_reference}</dd></div>
+            <div><dt>पिता / माता / जीवनसाथी</dt><dd>{applicationValue(selectedApplication.parent_name)}</dd></div>
+            <div><dt>जन्म तिथि</dt><dd>{applicationDate(selectedApplication.date_of_birth)}</dd></div>
+            <div><dt>लिंग</dt><dd>{{ male: 'पुरुष', female: 'महिला', other: 'अन्य', prefer_not_to_say: 'बताना नहीं चाहते' }[selectedApplication.gender || ''] || '—'}</dd></div>
+            <div><dt>मोबाइल</dt><dd>{selectedApplication.mobile}</dd></div>
+            <div><dt>ईमेल</dt><dd>{selectedApplication.email}</dd></div>
+            <div><dt>व्यवसाय / शिक्षा</dt><dd>{[selectedApplication.occupation, selectedApplication.education].filter(Boolean).join(' · ') || '—'}</dd></div>
+            <div className="id-card-applicant-address"><dt>पता</dt><dd>{[selectedApplication.address_line1, selectedApplication.address_line2, selectedApplication.block, selectedApplication.tehsil, selectedApplication.district, selectedApplication.state, selectedApplication.pincode].filter(Boolean).join(', ') || '—'}</dd></div>
+            <div><dt>इच्छित इकाई</dt><dd>{selectedApplication.assigned_unit ? [selectedApplication.assigned_unit.name, selectedApplication.assigned_unit.district, selectedApplication.assigned_unit.state].filter(Boolean).join(' · ') : 'केंद्रीय समीक्षा'}</dd></div>
+            <div><dt>पूर्व-आवंटित सदस्यता संख्या</dt><dd>{applicationValue(selectedApplication.requested_membership_no)}</dd></div>
+            <div><dt>संदर्भ देने वाला</dt><dd>{applicationValue(selectedApplication.referrer_name)}{selectedApplication.referrer_member_no ? ` · ${selectedApplication.referrer_member_no}` : ''}</dd></div>
+            <div className="id-card-applicant-address"><dt>आवेदन का परिचय</dt><dd>{applicationValue(selectedApplication.message)}</dd></div>
+          </dl>
+          {applicationPhotoMessage && <p className="status" role="status">{applicationPhotoMessage}</p>}
+          <p className="id-card-selected-applicant"><b>चयनित आवेदक:</b> {selectedApplication.full_name}</p>
+          <button type="button" className="button outline darkoutline" onClick={() => setApplicationPreviewVisible(true)}>आवेदन ID Card preview / print</button>
+          {selectedApplication.approval_stage === 'pending_admin' ? <div className="id-card-approval-controls">
+            <label>सक्रिय संगठन इकाई
+              <select value={approvalUnitId} onChange={(event) => setApprovalUnitId(event.target.value)} disabled={approvalOptionsLoading || approvingAndGenerating}>
+                <option value="">इकाई चुनें…</option>
+                {approvalUnits.map((unit) => <option key={unit.id} value={unit.id}>{[unit.name, unit.district, unit.state].filter(Boolean).join(' · ')}</option>)}
+              </select>
+            </label>
+            <label>पदनाम (वैकल्पिक)
+              <select value={approvalDesignationId} onChange={(event) => setApprovalDesignationId(event.target.value)} disabled={approvalOptionsLoading || approvingAndGenerating}>
+                <option value="">पदनाम चुनें…</option>
+                {approvalDesignations.map((designation) => <option key={designation.id} value={designation.id}>{designation.name}</option>)}
+              </select>
+            </label>
+            {approvalMessage && <p className="status" role="status">{approvalMessage}</p>}
+            <button type="button" className="button gold" onClick={() => void approveAndGenerateCard()} disabled={approvalOptionsLoading || approvingAndGenerating || !approvalUnitId}>
+              {approvingAndGenerating ? 'स्वीकृति जारी है…' : 'अंतिम स्वीकृति + ID Card जारी करें'}
+            </button>
+            <small>यह अंतिम approval करेगा; केवल कार्ड बनाने की क्रिया नहीं है।</small>
+          </div> : <>
+            {approvalMessage && <p className="status" role="status">{approvalMessage}</p>}
+            <button type="button" className="button outline darkoutline" disabled>अगले समीक्षा चरण के बाद अंतिम स्वीकृति होगी</button>
+          </>}
+        </div>
+      </div>}
+    </section>
     <div className="id-card-manager-filters"><input aria-label="सदस्य कार्ड खोजें" placeholder="नाम, सदस्यता संख्या या इकाई खोजें" value={query} onChange={(event) => setQuery(event.target.value)}/><select aria-label="कार्ड स्थिति" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">सभी स्थितियाँ</option><option value="Active">सक्रिय</option><option value="Suspended">निलंबित</option><option value="Inactive">निष्क्रिय / समाप्त</option><option value="Invalid">अमान्य</option></select></div>
     {message && <p className="status" role="status">{message}</p>}
     {loading ? <p className="status">ID Card सूची लोड हो रही है…</p> : <div className="id-card-table"><div className="id-card-list-row id-card-list-head"><span>सदस्य</span><span>पदनाम / इकाई</span><span>स्थिति</span><span>कार्य</span></div>
@@ -228,5 +529,12 @@ export function AdminIDCardManager() {
       {!filtered.length && <p className="emptycms">इस सूची में कोई जारी कार्ड नहीं है।</p>}
     </div>}
     {selected && <div className="id-card-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}><div role="dialog" aria-modal="true" aria-label={`${selected.full_name} का ID Card`}><MembershipIDCard card={selected} canReissue onClose={() => setSelected(null)} onReissued={() => { void load(); void openCard(selected.member_id); }}/></div></div>}
+    {applicationPreviewVisible && selectedApplication && <ApplicantIDCardPreview
+      application={selectedApplication}
+      photoUrl={applicationPhotoUrl}
+      unit={approvalUnits.find((unit) => unit.id === approvalUnitId)?.name || selectedApplication.assigned_unit?.name || ''}
+      designation={approvalDesignations.find((designation) => designation.id === approvalDesignationId)?.name || ''}
+      onClose={() => setApplicationPreviewVisible(false)}
+    />}
   </section>;
 }

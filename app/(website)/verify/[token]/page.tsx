@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getPublicMembershipVerification } from '../../id-card-server';
+import { getPublicMembershipVerification } from '../../../id-card-server';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {

@@ -16,6 +16,7 @@ export function PublicForm({ kind }: { kind: 'contact' | 'join' }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [reference, setReference] = useState('');
+  const [applicationNotice, setApplicationNotice] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -62,6 +63,7 @@ export function PublicForm({ kind }: { kind: 'contact' | 'join' }) {
     setBusy(true);
     setMessage('');
     setReference('');
+    setApplicationNotice('');
 
     try {
       let response: Response;
@@ -84,6 +86,9 @@ export function PublicForm({ kind }: { kind: 'contact' | 'join' }) {
       if (!response.ok) throw new Error(result.error || 'आवेदन जमा नहीं हो सका।');
       if (kind === 'join') {
         setReference(makeReference(result.application_id));
+        if (result.consent_recorded === false) {
+          setApplicationNotice('आपका आवेदन सुरक्षित है। वेबसाइट की सदस्य सूची की सहमति अभी दर्ज नहीं हुई; समिति इसे निजी रखेगी और schema update के बाद जाँचेगी।');
+        }
         form.reset();
         setPhoto(null);
         setPhotoPreview('');
@@ -117,6 +122,7 @@ export function PublicForm({ kind }: { kind: 'contact' | 'join' }) {
       <h2>धन्यवाद। आपका आवेदन <i>समीक्षा के लिए लंबित</i> है।</h2>
       <p>समिति की अधिकृत टीम आवेदन की जाँच करेगी। स्वीकृति से पहले कोई सदस्यता संख्या, सदस्य ID या QR ID जारी नहीं होगी।</p>
       <div className="application-reference"><small>आवेदन संदर्भ संख्या</small><strong>{reference}</strong></div>
+      {applicationNotice && <p className="status" role="status">{applicationNotice}</p>}
       <button className="button outline darkoutline" type="button" onClick={() => setReference('')}>नया आवेदन भरें</button>
     </section> : <form id="membership-application-form" className="form membership-form" onSubmit={submit}>
       <div className="form-introduction">

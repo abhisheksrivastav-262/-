@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { createClient } from './supabase';
-import { RepresentativePhotoStrip } from './representative-photo-strip';
-import { representativeImages } from './representative-images';
+import { createClient } from '../supabase';
+import { RepresentativePhotoStrip } from '../representative-photo-strip';
+import { representativeImages } from '../representative-images';
 
 type Row = Record<string, any>;
 const objectives = [

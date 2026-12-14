@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { createServiceClient } from '../auth/admin';
+import { createServiceClient } from '../../auth/admin';
 
 export const metadata: Metadata = { title: 'सदस्य सूची | अखिल भारतीय वैदिक धर्म संरक्षक समिति' };
 export const dynamic = 'force-dynamic';

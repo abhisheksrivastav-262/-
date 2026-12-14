@@ -7,6 +7,11 @@ export const runtime = 'nodejs';
 const PHOTO_BUCKET = 'membership-application-photos';
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const FEATURE_SCHEMA_FIELDS = ['requested_membership_no', 'public_directory_consent', 'public_photo_consent'];
+
+function isMissingFeatureSchema(error: { code?: string } | null | undefined) {
+  return error?.code === 'PGRST204' || error?.code === '42703';
+}
 
 function text(form: FormData, key: string) {
   const value = form.get(key);
@@ -32,6 +37,24 @@ function detectPhotoType(bytes: Uint8Array) {
     && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
     && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
   return jpeg ? 'image/jpeg' : png ? 'image/png' : null;
+}
+
+async function cleanupUnreferencedPhoto(
+  db: NonNullable<ReturnType<typeof createServiceClient>>,
+  photoPath: string,
+) {
+  const { data: references, error: referenceError } = await db
+    .from('membership_applications')
+    .select('id')
+    .eq('photo_path', photoPath)
+    .limit(1);
+  if (referenceError || references?.length) {
+    if (referenceError) console.error('Private membership photo cleanup skipped:', referenceError.code || 'reference_check_failed');
+    return;
+  }
+
+  const { error: cleanupError } = await db.storage.from(PHOTO_BUCKET).remove([photoPath]);
+  if (cleanupError) console.error('Private membership photo cleanup failed:', cleanupError.name || 'storage_error');
 }
 
 async function submitMembership(form: FormData) {
@@ -90,6 +113,17 @@ async function submitMembership(form: FormData) {
   const db = createServiceClient();
   if (!db) return NextResponse.json({ error: 'आवेदन सेवा सर्वर पर कॉन्फ़िगर नहीं है।' }, { status: 503 });
 
+  // Migration 010's consent columns are optional on the older schema. Probe
+  // before uploading a photo or inserting the application so the legacy path
+  // never sends optional fields to a database that does not have them.
+  const { error: featureSchemaError } = await db.from('membership_applications')
+    .select(FEATURE_SCHEMA_FIELDS.join(','))
+    .limit(0);
+  const featureSchemaReady = !featureSchemaError;
+  if (featureSchemaError && !isMissingFeatureSchema(featureSchemaError)) {
+    return NextResponse.json({ error: 'आवेदन सुविधाओं की schema/permission जाँच नहीं हो सकी। कृपया बाद में प्रयास करें।' }, { status: 503 });
+  }
+
   if (assignedUnitId) {
     const { data: unit, error } = await db.from('organizational_units').select('id,active').eq('id', assignedUnitId).maybeSingle();
     if (error) return NextResponse.json({ error: 'संगठन इकाई की जाँच नहीं हो सकी।' }, { status: 503 });
@@ -123,12 +157,12 @@ async function submitMembership(form: FormData) {
     });
     uploadError = upload.error;
   } catch {
-    const { error: cleanupError } = await db.storage.from(PHOTO_BUCKET).remove([photoPath]);
-    if (cleanupError) console.error('Private membership photo cleanup failed:', cleanupError.name || 'storage_error');
+    await cleanupUnreferencedPhoto(db, photoPath);
     return NextResponse.json({ error: 'फोटो सुरक्षित रूप से upload नहीं हुई। कृपया बाद में प्रयास करें।' }, { status: 503 });
   }
   if (uploadError) {
     console.error('Private membership photo upload failed:', uploadError.name || 'storage_error');
+    await cleanupUnreferencedPhoto(db, photoPath);
     return NextResponse.json({ error: 'फोटो सुरक्षित रूप से upload नहीं हुई। कृपया बाद में प्रयास करें।' }, { status: 503 });
   }
 
@@ -159,16 +193,22 @@ async function submitMembership(form: FormData) {
       p_assigned_unit_id: assignedUnitId,
     });
   } catch {
-    const { error: cleanupError } = await db.storage.from(PHOTO_BUCKET).remove([photoPath]);
-    if (cleanupError) console.error('Private membership photo cleanup failed:', cleanupError.name || 'storage_error');
+    // A transport error does not prove that the RPC transaction rolled back.
+    // Keep the private file so a committed application can never lose its photo.
+    console.error('Membership application RPC outcome is uncertain; private photo retained for safety.');
     return NextResponse.json({ error: 'आवेदन दर्ज नहीं हो सका। कृपया बाद में प्रयास करें।' }, { status: 503 });
   }
 
   const { data, error: insertError } = inserted;
 
   if (insertError || typeof data !== 'string') {
-    const { error: cleanupError } = await db.storage.from(PHOTO_BUCKET).remove([photoPath]);
-    if (cleanupError) console.error('Private membership photo cleanup failed:', cleanupError.name || 'storage_error');
+    // A database error response is definitive; a fetch-layer error may leave
+    // commit status unknown. Reference-check before removing the private file.
+    if (insertError?.code) {
+      await cleanupUnreferencedPhoto(db, photoPath);
+    } else {
+      console.error('Membership application RPC result is uncertain; private photo retained for safety.');
+    }
     if (insertError?.code === '23505') {
       return NextResponse.json({ error: 'इस ईमेल या मोबाइल नंबर से एक आवेदन पहले से समीक्षा में है।' }, { status: 409 });
     }
@@ -176,18 +216,25 @@ async function submitMembership(form: FormData) {
     return NextResponse.json({ error: 'आवेदन दर्ज नहीं हो सका। कृपया बाद में प्रयास करें।' }, { status: 503 });
   }
 
-  if (publicDirectoryConsent || publicPhotoConsent) {
-    const { error: consentError } = await db.from('membership_applications')
-      .update({ public_directory_consent: publicDirectoryConsent, public_photo_consent: publicPhotoConsent }).eq('id', data).eq('status', 'pending');
-    if (consentError) {
-      await db.from('membership_applications').delete().eq('id', data).eq('status', 'pending');
-      await db.storage.from(PHOTO_BUCKET).remove([photoPath]);
-      console.error('Membership photo consent could not be stored:', consentError.code || 'database_error');
-      return NextResponse.json({ error: 'फोटो सहमति सुरक्षित नहीं हो सकी। कृपया दोबारा आवेदन करें।' }, { status: 503 });
+  let consentRecorded = featureSchemaReady;
+  if (featureSchemaReady && (publicDirectoryConsent || publicPhotoConsent)) {
+    const { data: consentRows, error: consentError } = await db.from('membership_applications')
+      .update({ public_directory_consent: publicDirectoryConsent, public_photo_consent: publicPhotoConsent })
+      .eq('id', data).eq('status', 'pending').select('id');
+    if (consentError || consentRows?.length !== 1) {
+      // The application and its private photo were already saved by the
+      // submission RPC. Keep them if an optional consent column is absent;
+      // the migration's defaults keep the application/photo non-public.
+      consentRecorded = false;
+      console.error('Membership public-list consent was not recorded:', consentError?.code || 'application_not_pending');
     }
   }
 
-  return NextResponse.json({ ok: true, application_id: data }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json({
+    ok: true,
+    application_id: data,
+    consent_recorded: consentRecorded,
+  }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: Request) {

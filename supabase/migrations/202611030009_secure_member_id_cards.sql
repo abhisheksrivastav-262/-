@@ -10,10 +10,14 @@ begin;
 do $$
 declare
   v_owner oid;
+  v_get_qr_rpc oid;
   v_has_duplicate_generations boolean;
   v_secret_count bigint;
   v_secret_bytes integer;
 begin
+  if current_user in ('anon','authenticated') then
+    raise exception 'Migration executor cannot be a client-facing role.';
+  end if;
   if to_regclass('public.members') is null or to_regclass('public.id_cards') is null then
     raise exception 'Migration 009 requires public.members and public.id_cards.';
   end if;
@@ -29,6 +33,7 @@ begin
       ('id_cards','token_hash'),
       ('id_cards','valid_until'),
       ('id_cards','revoked_at'),
+      ('id_verifications','id'),
       ('id_verifications','id_card_id'),
       ('id_verifications','viewed_at'),
       ('profiles','is_active'),
@@ -156,6 +161,22 @@ begin
       and (a.atttypid in ('pg_catalog.text'::regtype,'pg_catalog.varchar'::regtype,'pg_catalog.bpchar'::regtype) or t.typtype='e')
   ) then
     raise exception 'profiles.is_active must be boolean and profiles.account_status text-like or enum.';
+  end if;
+  if not exists (
+    select 1 from pg_attribute a
+    where a.attrelid='public.id_verifications'::regclass and a.attname='id'
+      and not a.attisdropped and a.atttypid='pg_catalog.uuid'::regtype
+      and a.attnotnull and exists (select 1 from pg_attrdef d where d.adrelid=a.attrelid and d.adnum=a.attnum)
+  ) then
+    raise exception 'id_verifications.id must be a NOT NULL UUID with a default because verification inserts omit it.';
+  end if;
+  if not exists (
+    select 1 from pg_attribute a
+    where a.attrelid='public.id_verifications'::regclass and a.attname='viewed_at'
+      and not a.attisdropped and a.atttypid in ('pg_catalog.timestamp'::regtype,'pg_catalog.timestamptz'::regtype)
+      and a.attnotnull and exists (select 1 from pg_attrdef d where d.adrelid=a.attrelid and d.adnum=a.attnum)
+  ) then
+    raise exception 'id_verifications.viewed_at must be a NOT NULL timestamp with a default because verification inserts omit it.';
   end if;
   if exists (
     select 1 from pg_attribute a
@@ -319,6 +340,23 @@ begin
       and i.indnkeyatts=1 and i.indkey[0]=a.attnum
   ) then
     raise exception 'public.id_cards requires a valid non-partial UNIQUE index on token_hash.';
+  end if;
+  -- The backfill reads every eligible member and existing card. An executor
+  -- with row-filtered visibility could silently issue only a partial set.
+  if not has_table_privilege(current_user, 'public.members', 'SELECT')
+     or not has_table_privilege(current_user, 'public.id_cards', 'SELECT')
+     or not has_table_privilege(current_user, 'public.id_cards', 'INSERT') then
+    raise exception 'Migration executor requires effective SELECT on members and id_cards plus INSERT on id_cards before backfill.';
+  end if;
+  if exists (
+    select 1
+    from pg_class c
+    join pg_roles executor on executor.rolname=current_user
+    where c.oid in ('public.members'::regclass, 'public.id_cards'::regclass)
+      and c.relrowsecurity
+      and not (executor.rolbypassrls or (executor.oid=c.relowner and not c.relforcerowsecurity))
+  ) then
+    raise exception 'Migration executor cannot prove complete row visibility for members/id_cards under RLS; backfill stopped.';
   end if;
   if to_regprocedure('extensions.digest(bytea,text)') is null
      or to_regprocedure('extensions.hmac(bytea,bytea,text)') is null then
@@ -544,9 +582,10 @@ begin
     select 1 from pg_trigger t
     where t.tgrelid='public.members'::regclass
       and t.tgname='members_assign_membership_number'
-      and not t.tgisinternal and t.tgenabled<>'D'
+      and not t.tgisinternal and t.tgenabled in ('O','A')
       and t.tgfoid=to_regprocedure('public.assign_membership_number()')::oid
       and t.tgtype=23
+      and cardinality(t.tgattr::smallint[])=1
       and exists (
         select 1 from pg_attribute a
         where a.attrelid=t.tgrelid and a.attname='status' and not a.attisdropped
@@ -571,6 +610,108 @@ begin
   ) then
     raise exception 'Unexpected members_issue_approved_id_card trigger exists; migration stopped without changing it.';
   end if;
+
+  -- Audit every existing feature function before any DDL/ACL mutation. New
+  -- functions are expected to receive executor ownership and are audited after
+  -- creation. Existing owners are preserved by CREATE OR REPLACE.
+  for v_get_qr_rpc in
+    select p.oid
+    from pg_proc p
+    where p.oid in (
+      to_regprocedure('public.derive_id_card_qr_token(uuid)')::oid,
+      to_regprocedure('public.hash_id_card_token(uuid)')::oid,
+      to_regprocedure('public.issue_approved_member_id_card()')::oid,
+      to_regprocedure('public.get_id_card_qr_token(uuid)')::oid,
+      to_regprocedure('public.reissue_member_id_card(uuid)')::oid,
+      to_regprocedure('public.verify_id_card_token(text)')::oid
+    )
+  loop
+    select p.proowner into v_owner from pg_proc p where p.oid=v_get_qr_rpc;
+    if v_owner in ('anon'::regrole::oid,'authenticated'::regrole::oid) then
+      raise exception 'Existing SECURITY DEFINER feature function % is owned by a client role.',v_get_qr_rpc::regprocedure;
+    end if;
+    if exists (
+      select 1
+      from pg_proc f
+      cross join lateral aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) acl
+      where f.oid=v_get_qr_rpc and acl.privilege_type='EXECUTE'
+        and (
+          acl.is_grantable
+          or acl.grantee=0
+          or (
+            acl.grantee<>v_owner
+            and not (
+              v_get_qr_rpc in (
+                to_regprocedure('public.get_id_card_qr_token(uuid)')::oid,
+                to_regprocedure('public.reissue_member_id_card(uuid)')::oid,
+                to_regprocedure('public.verify_id_card_token(text)')::oid
+              ) and acl.grantee='service_role'::regrole::oid
+            )
+            and not (
+              v_get_qr_rpc in (
+                to_regprocedure('public.derive_id_card_qr_token(uuid)')::oid,
+                to_regprocedure('public.hash_id_card_token(uuid)')::oid
+              ) and acl.grantee in (
+                (select oid from pg_roles where rolname=current_user),
+                coalesce((select proowner from pg_proc where oid=to_regprocedure('public.issue_approved_member_id_card()')::oid),(select oid from pg_roles where rolname=current_user)),
+                coalesce((select proowner from pg_proc where oid=to_regprocedure('public.get_id_card_qr_token(uuid)')::oid),(select oid from pg_roles where rolname=current_user)),
+                coalesce((select proowner from pg_proc where oid=to_regprocedure('public.reissue_member_id_card(uuid)')::oid),(select oid from pg_roles where rolname=current_user))
+              )
+            )
+            and not (
+              v_get_qr_rpc=to_regprocedure('public.issue_approved_member_id_card()')::oid
+              and acl.grantee=(select oid from pg_roles where rolname=current_user)
+            )
+          )
+        )
+    ) then
+      raise exception 'Existing function % has an unexpected or grantable direct EXECUTE ACL; review it before Migration 009.',v_get_qr_rpc::regprocedure;
+    end if;
+    if exists (
+      select 1
+      from pg_roles r
+      join pg_proc f on f.oid=v_get_qr_rpc
+      where not r.rolsuper
+        and has_function_privilege(r.oid,v_get_qr_rpc,'EXECUTE')
+        and r.oid<>v_owner
+        and not (f.proname='issue_approved_member_id_card' and r.oid=(select oid from pg_roles where rolname=current_user))
+        and not (f.proname in ('get_id_card_qr_token','reissue_member_id_card','verify_id_card_token')
+                 and r.oid='service_role'::regrole::oid)
+        and not (f.proname in ('derive_id_card_qr_token','hash_id_card_token') and r.oid in (
+          (select oid from pg_roles where rolname=current_user),
+          coalesce((select proowner from pg_proc where oid=to_regprocedure('public.issue_approved_member_id_card()')::oid),(select oid from pg_roles where rolname=current_user)),
+          coalesce((select proowner from pg_proc where oid=to_regprocedure('public.get_id_card_qr_token(uuid)')::oid),(select oid from pg_roles where rolname=current_user)),
+          coalesce((select proowner from pg_proc where oid=to_regprocedure('public.reissue_member_id_card(uuid)')::oid),(select oid from pg_roles where rolname=current_user))
+        ))
+    ) then
+      raise exception 'An unexpected role has inherited effective EXECUTE on feature function %.',v_get_qr_rpc::regprocedure;
+    end if;
+    if v_get_qr_rpc in (
+         to_regprocedure('public.derive_id_card_qr_token(uuid)')::oid,
+         to_regprocedure('public.hash_id_card_token(uuid)')::oid,
+         to_regprocedure('public.get_id_card_qr_token(uuid)')::oid,
+         to_regprocedure('public.reissue_member_id_card(uuid)')::oid,
+         to_regprocedure('public.verify_id_card_token(text)')::oid
+       ) and (
+         has_function_privilege('anon',v_get_qr_rpc,'EXECUTE')
+         or has_function_privilege('authenticated',v_get_qr_rpc,'EXECUTE')
+       ) then
+      raise exception 'anon/authenticated has direct or inherited EXECUTE on existing token/RPC function %.',v_get_qr_rpc::regprocedure;
+    end if;
+    if v_get_qr_rpc in (
+         to_regprocedure('public.get_id_card_qr_token(uuid)')::oid,
+         to_regprocedure('public.reissue_member_id_card(uuid)')::oid,
+         to_regprocedure('public.verify_id_card_token(text)')::oid
+       ) and has_function_privilege('service_role',v_get_qr_rpc,'EXECUTE')
+       and not exists (
+         select 1 from pg_proc f
+         cross join lateral aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) acl
+         where f.oid=v_get_qr_rpc and acl.grantee='service_role'::regrole::oid
+           and acl.privilege_type='EXECUTE' and not acl.is_grantable
+       ) then
+      raise exception 'service_role has inherited EXECUTE on % without the intended direct non-grantable ACL.',v_get_qr_rpc::regprocedure;
+    end if;
+  end loop;
 end;
 $$;
 
@@ -667,6 +808,23 @@ end;
 $$;
 
 revoke all on function public.issue_approved_member_id_card() from public, anon, authenticated;
+do $$
+declare v_owner oid; v_oid oid := to_regprocedure('public.issue_approved_member_id_card()')::oid;
+begin
+  select proowner into v_owner from pg_proc where oid=v_oid;
+  if not has_function_privilege(v_owner,v_oid,'EXECUTE')
+     or not has_function_privilege(current_user,v_oid,'EXECUTE')
+     or has_function_privilege('anon',v_oid,'EXECUTE')
+     or has_function_privilege('authenticated',v_oid,'EXECUTE')
+     or exists (
+       select 1 from pg_proc f
+       cross join lateral aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) acl
+       where f.oid=v_oid and acl.privilege_type='EXECUTE'
+         and (acl.is_grantable or acl.grantee<>v_owner)
+     ) then
+    raise exception 'Issuer trigger function ACL must be owner-only, non-grantable and inaccessible to client roles.';
+  end if;
+end $$;
 
 create or replace function public.get_id_card_qr_token(p_card_id uuid)
 returns uuid
@@ -696,6 +854,24 @@ $$;
 
 revoke all on function public.get_id_card_qr_token(uuid) from public, anon, authenticated;
 grant execute on function public.get_id_card_qr_token(uuid) to service_role;
+do $$
+declare v_owner oid; v_oid oid := to_regprocedure('public.get_id_card_qr_token(uuid)')::oid;
+begin
+  select proowner into v_owner from pg_proc where oid=v_oid;
+  if not has_function_privilege(v_owner,v_oid,'EXECUTE')
+     or not has_function_privilege('service_role',v_oid,'EXECUTE')
+     or has_function_privilege('anon',v_oid,'EXECUTE')
+     or has_function_privilege('authenticated',v_oid,'EXECUTE')
+     or exists (
+       select 1 from pg_proc f
+       cross join lateral aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) acl
+       where f.oid=v_oid and acl.privilege_type='EXECUTE'
+         and (acl.is_grantable or acl.grantee=0
+           or acl.grantee not in (v_owner,'service_role'::regrole::oid))
+     ) then
+    raise exception 'Token RPC ACL must allow only owner and non-grantable service_role EXECUTE.';
+  end if;
+end $$;
 
 -- Reissue keeps the card primary key stable and rotates its token generation.
 -- Locking the member/card serializes concurrent issuance and verification.
@@ -791,8 +967,8 @@ begin
       acldefault('f', v_owner)
     )) acl
     where acl.privilege_type='EXECUTE'
-      and acl.grantee<>0
-      and acl.grantee not in (v_owner, 'service_role'::regrole::oid)
+      and (acl.is_grantable or acl.grantee=0
+        or acl.grantee not in (v_owner, 'service_role'::regrole::oid))
   ) then
     raise exception 'Unexpected direct EXECUTE grant exists on reissue RPC; review ACL manually.';
   end if;
@@ -814,7 +990,6 @@ declare
   v_hash text;
   v_card_valid_until public.id_cards.valid_until%type;
   v_revoked_at timestamptz;
-  v_created_at timestamptz;
   v_member_status text;
   v_membership_no text;
   v_member_valid_until public.members.valid_until%type;
@@ -831,11 +1006,11 @@ begin
   end if;
 
   select c.id, c.member_id, c.token_generation_id, c.token_hash,
-         c.valid_until, c.revoked_at, c.created_at,
+         c.valid_until, c.revoked_at,
          m.status::text, m.membership_no, m.valid_until, m.user_id,
          p.is_active, p.account_status
     into v_card_id, v_member_id, v_generation_id, v_hash,
-         v_card_valid_until, v_revoked_at, v_created_at,
+         v_card_valid_until, v_revoked_at,
          v_member_status, v_membership_no, v_member_valid_until, v_user_id,
          v_profile_active, v_account_status
   from public.id_cards c
@@ -897,9 +1072,9 @@ begin
     cross join lateral aclexplode(coalesce(f.proacl,acldefault('f',f.proowner))) acl
     where f.oid=to_regprocedure('public.verify_id_card_token(text)')
       and acl.privilege_type='EXECUTE'
-      and (acl.grantee=0
+      and (acl.is_grantable or acl.grantee=0
         or acl.grantee not in (v_owner,'service_role'::regrole::oid)
-        or (acl.grantee='service_role'::regrole::oid and acl.is_grantable))
+        )
   ) then
     raise exception 'Unexpected direct EXECUTE grant exists on verification-history RPC.';
   end if;
@@ -979,8 +1154,8 @@ begin
         acldefault('f', (select p.proowner from pg_proc p where p.oid=v_function_oid))
       )) acl
       where acl.privilege_type='EXECUTE'
-        and acl.grantee <> 0
-        and acl.grantee not in (v_executor_oid,v_issuer_owner,v_rpc_owner,v_reissue_owner,v_helper_owner)
+        and (acl.is_grantable or acl.grantee=0
+          or acl.grantee not in (v_executor_oid,v_issuer_owner,v_rpc_owner,v_reissue_owner,v_helper_owner))
     ) then
       raise exception 'Unexpected direct role EXECUTE grant exists on helper function %; review ACL manually.', v_function_oid::regprocedure;
     end if;
@@ -996,6 +1171,73 @@ begin
   end loop;
 end;
 $$;
+
+-- Recheck the complete direct and effective ACLs after new functions have been
+-- created, client defaults revoked, and the narrowly targeted helper grants set.
+do $$
+declare
+  fn record;
+  acl record;
+begin
+  for fn in
+    select p.oid,p.proowner,p.proname
+    from pg_proc p
+    where p.oid in (
+      to_regprocedure('public.derive_id_card_qr_token(uuid)')::oid,
+      to_regprocedure('public.hash_id_card_token(uuid)')::oid,
+      to_regprocedure('public.issue_approved_member_id_card()')::oid,
+      to_regprocedure('public.get_id_card_qr_token(uuid)')::oid,
+      to_regprocedure('public.reissue_member_id_card(uuid)')::oid,
+      to_regprocedure('public.verify_id_card_token(text)')::oid
+    )
+  loop
+    if fn.proowner in ('anon'::regrole::oid,'authenticated'::regrole::oid)
+       or not has_function_privilege(fn.proowner,fn.oid,'EXECUTE') then
+      raise exception 'Feature function % has an invalid owner or owner EXECUTE privilege.',fn.oid::regprocedure;
+    end if;
+    for acl in
+      select x.grantee,x.is_grantable
+      from pg_proc p
+      cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x
+      where p.oid=fn.oid and x.privilege_type='EXECUTE'
+    loop
+      if acl.is_grantable or acl.grantee=0 or acl.grantee<>fn.proowner
+         and not (fn.proname in ('get_id_card_qr_token','reissue_member_id_card','verify_id_card_token')
+                  and acl.grantee='service_role'::regrole::oid)
+         and not (fn.proname in ('derive_id_card_qr_token','hash_id_card_token') and acl.grantee in (
+           (select oid from pg_roles where rolname=current_user),
+           (select proowner from pg_proc where oid=to_regprocedure('public.issue_approved_member_id_card()')::oid),
+           (select proowner from pg_proc where oid=to_regprocedure('public.get_id_card_qr_token(uuid)')::oid),
+           (select proowner from pg_proc where oid=to_regprocedure('public.reissue_member_id_card(uuid)')::oid)
+         ))
+         and not (fn.proname='issue_approved_member_id_card'
+                  and acl.grantee=(select oid from pg_roles where rolname=current_user)) then
+        raise exception 'Unexpected or grantable direct EXECUTE ACL remains on %.',fn.oid::regprocedure;
+      end if;
+    end loop;
+    if exists (
+      select 1 from pg_roles r
+      where not r.rolsuper
+        and has_function_privilege(r.oid,fn.oid,'EXECUTE')
+        and r.oid<>fn.proowner
+        and not (fn.proname='issue_approved_member_id_card' and r.oid=(select oid from pg_roles where rolname=current_user))
+        and not (fn.proname in ('get_id_card_qr_token','reissue_member_id_card','verify_id_card_token')
+                 and r.oid='service_role'::regrole::oid)
+        and not (fn.proname in ('derive_id_card_qr_token','hash_id_card_token') and r.oid in (
+          (select oid from pg_roles where rolname=current_user),
+          (select proowner from pg_proc where oid=to_regprocedure('public.issue_approved_member_id_card()')::oid),
+          (select proowner from pg_proc where oid=to_regprocedure('public.get_id_card_qr_token(uuid)')::oid),
+          (select proowner from pg_proc where oid=to_regprocedure('public.reissue_member_id_card(uuid)')::oid)
+        ))
+    ) then
+      raise exception 'An unexpected role has inherited effective EXECUTE on %.',fn.oid::regprocedure;
+    end if;
+    if fn.proname in ('get_id_card_qr_token','reissue_member_id_card','verify_id_card_token')
+       and not has_function_privilege('service_role',fn.oid,'EXECUTE') then
+      raise exception 'service_role lacks effective EXECUTE on %.',fn.oid::regprocedure;
+    end if;
+  end loop;
+end $$;
 
 do $$
 declare v_owner oid;

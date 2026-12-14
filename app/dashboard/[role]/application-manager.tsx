@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 type Application = {
   id: string;
@@ -51,6 +51,51 @@ function date(value: string | null) {
   return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString('hi-IN');
 }
 
+function ApplicationPhoto({
+  application,
+  photoUrl,
+  busy,
+  onLoad,
+}: {
+  application: Application;
+  photoUrl?: string;
+  busy: boolean;
+  onLoad: (application: Application) => Promise<void>;
+}) {
+  const placeholder = useRef<HTMLDivElement>(null);
+  const requested = useRef(false);
+
+  useEffect(() => {
+    if (!application.has_photo || photoUrl || !placeholder.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && !requested.current) {
+        requested.current = true;
+        void onLoad(application);
+      }
+    }, { rootMargin: '160px' });
+    observer.observe(placeholder.current);
+    return () => observer.disconnect();
+  }, [application, photoUrl, onLoad]);
+
+  if (photoUrl) {
+    return <div className="application-photo-link">
+      <a href={photoUrl} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" aria-label={`${application.full_name} की निजी आवेदन फोटो खोलें`}>
+        <img className="application-photo" src={photoUrl} alt={`${application.full_name} की आवेदन फोटो`}/>
+      </a>
+      <small>निजी फोटो · 5 मिनट का लिंक</small>
+      <button type="button" className="textbutton" disabled={busy} onClick={() => void onLoad(application)}>नया सुरक्षित लिंक</button>
+    </div>;
+  }
+
+  return application.has_photo
+    ? <div ref={placeholder}>
+        <button className="application-photo-placeholder photo-view-button" type="button" disabled={busy} onClick={() => { requested.current = true; void onLoad(application); }} aria-label={`${application.full_name} की सुरक्षित फोटो देखें`}>
+          <span aria-hidden="true">▧</span><small>{busy ? 'फोटो खुल रही है…' : 'स्क्रीन पर आते ही सुरक्षित फोटो खुलेगी · न खुले तो दबाएँ'}</small>
+        </button>
+      </div>
+    : <div className="application-photo-placeholder"><span aria-hidden="true">▧</span><small>फोटो उपलब्ध नहीं</small></div>;
+}
+
 export function ApplicationManager() {
   const [items, setItems] = useState<Application[]>([]);
   const [units, setUnits] = useState<any[]>([]);
@@ -64,6 +109,7 @@ export function ApplicationManager() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [featureSchemaReady, setFeatureSchemaReady] = useState(true);
 
   async function load() {
     setMessage('');
@@ -82,6 +128,7 @@ export function ApplicationManager() {
       }
       setItems(applicationJson.applications || []);
       setRole(applicationJson.actor_role || '');
+      setFeatureSchemaReady(applicationJson.feature_schema_ready !== false);
       if (unitResponse.ok) setUnits(unitJson.units || []);
       if (designationResponse.ok) setDesignations(designationJson.designations || []);
     } catch {
@@ -134,7 +181,15 @@ export function ApplicationManager() {
       return;
     }
     if (action === 'approve' && !approvalUnitId) {
-      setMessage('सदस्य के लिए संगठन इकाई चुनें।');
+      setMessage('स्वीकृति अभी नहीं हो सकती: पहले इस आवेदन के लिए एक सक्रिय सदस्य इकाई चुनें। इकाई सूची खाली हो तो संगठन संरचना में इकाई बनाएँ।');
+      return;
+    }
+    if (action === 'approve' && !units.some((entry) => entry.active && entry.id === approvalUnitId)) {
+      setMessage('चुनी गई संगठन इकाई सक्रिय या आपके अधिकार क्षेत्र में उपलब्ध नहीं है। सक्रिय इकाई चुनें।');
+      return;
+    }
+    if (action === 'approve' && !featureSchemaReady) {
+      setMessage('अंतिम स्वीकृति के लिए Migration 010 आवश्यक है। पहले supabase/migrations/202611030010_admin_application_tools_and_public_members.sql को database में लागू करें।');
       return;
     }
     const prompt = action === 'reject'
@@ -182,9 +237,19 @@ export function ApplicationManager() {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget).entries());
     if (!values.assigned_unit_id) delete values.assigned_unit_id;
+    if (!featureSchemaReady) {
+      delete values.requested_membership_no;
+      delete values.public_directory_consent;
+      delete values.public_photo_consent;
+    }
+    const payload: Record<string, unknown> = { application_id: application.id, ...values };
+    if (featureSchemaReady) {
+      payload.public_directory_consent = values.public_directory_consent === 'true';
+      payload.public_photo_consent = values.public_photo_consent === 'true';
+    }
     const response = await fetch('/api/admin/applications', {
       method: 'PATCH', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ application_id: application.id, ...values, public_directory_consent: values.public_directory_consent === 'true', public_photo_consent: values.public_photo_consent === 'true' }),
+      body: JSON.stringify(payload),
     });
     const result = await response.json();
     if (!response.ok) { setMessage(result.error || 'आवेदन संशोधित नहीं हुआ।'); return; }
@@ -194,27 +259,37 @@ export function ApplicationManager() {
 
   async function createApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     setBusy('create');
     setMessage('');
     try {
-      const form = new FormData(event.currentTarget);
+      const form = new FormData(formElement);
       form.set('public_photo_consent', form.get('public_photo_consent') === 'true' ? 'true' : 'false');
       const response = await fetch('/api/admin/applications/create', { method: 'POST', body: form });
       const result = await response.json();
       if (!response.ok) { setMessage(result.error || 'आवेदन दर्ज नहीं हुआ।'); return; }
-      event.currentTarget.reset();
+      formElement.reset();
       setCreateOpen(false);
-      setMessage('समिति की ओर से आवेदन दर्ज हुआ; यह अंतिम स्वीकृति तक लंबित रहेगा।');
+      setMessage(result.feature_schema_ready === false
+        ? 'आवेदन निजी रूप से दर्ज हुआ। सदस्यता संख्या और सार्वजनिक सहमति Migration 010 के बाद दर्ज करें; अभी कोई जानकारी public नहीं है।'
+        : 'समिति की ओर से आवेदन दर्ज हुआ; यह अंतिम स्वीकृति तक लंबित रहेगा।');
       await load();
     } catch {
       setMessage('आवेदन दर्ज नहीं हुआ। कृपया फिर प्रयास करें।');
     } finally { setBusy(''); }
   }
 
+  function hasActiveApprovalUnit(application: Application) {
+    const selectedUnitId = unit[application.id] ?? application.assigned_unit_id ?? '';
+    return units.some((entry) => entry.active && entry.id === selectedUnitId);
+  }
+
   return <section className="applicationmanager">
     <div className="eyebrow dark">चरणबद्ध सदस्यता कार्यप्रवाह</div>
     <h2>सदस्यता आवेदन समीक्षा</h2>
     <p>केवल आपके वर्तमान चरण और संगठन क्षेत्र के आवेदन दिखते हैं। आप लंबित विवरण सुधार सकते हैं या आवेदक की ओर से नया फ़ॉर्म दर्ज कर सकते हैं। अंतिम स्वीकृति के बाद ही सदस्यता संख्या जारी होगी।</p>
+    {!featureSchemaReady && <p className="status" role="status">लंबित आवेदन दिख रहे हैं। सदस्यता संख्या/सहमति वाले नए विकल्प चालू करने के लिए database में Migration 010 लागू करना आवश्यक है।</p>}
+    {(role === 'admin' || role === 'super_admin') && !units.some((entry) => entry.active) && <p className="status" role="status">अभी कोई सक्रिय संगठन इकाई उपलब्ध नहीं है। Super Admin बिना इकाई का आवेदन निजी रूप से दर्ज कर सकता है; अंतिम स्वीकृति से पहले संगठन इकाई बनाकर आवेदन में चुनना आवश्यक है।</p>}
     {message && <p className="status" role="status">{message}</p>}
     {(role === 'admin' || role === 'super_admin') && <details className="application-create-panel" open={createOpen} onToggle={(event) => setCreateOpen(event.currentTarget.open)}>
       <summary>समिति की ओर से किसी सदस्य का आवेदन भरें</summary>
@@ -232,18 +307,20 @@ export function ApplicationManager() {
         <label>तहसील<input name="tehsil" maxLength={100}/></label>
         <label>ब्लॉक<input name="block" maxLength={100}/></label>
         <label>पिन कोड *<input name="pincode" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6}/></label>
-        <label>संगठन इकाई *<select name="assigned_unit_id" required defaultValue=""><option value="">इकाई चुनें</option>{units.filter((entry) => entry.active).map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</select></label>
+        <label>संगठन इकाई{role !== 'super_admin' ? ' *' : ''}<select name="assigned_unit_id" required={role !== 'super_admin'} defaultValue=""><option value="">{role === 'super_admin' ? 'केंद्रीय समीक्षा · बाद में इकाई दें' : 'इकाई चुनें'}</option>{units.filter((entry) => entry.active).map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</select></label>
         <label>व्यवसाय<input name="occupation" maxLength={120}/></label>
         <label>शिक्षा<input name="education" maxLength={120}/></label>
         <label>संदर्भ देने वाले का नाम<input name="referrer_name" maxLength={120}/></label>
         <label>संदर्भ सदस्यता संख्या<input name="referrer_member_no" maxLength={40}/></label>
         <label className="fieldwide">आवेदन का परिचय<textarea name="message" rows={3} maxLength={3000}/></label>
-        <label>सदस्यता संख्या (यदि पहले से आवंटित)<input name="requested_membership_no" maxLength={40}/></label>
         <label>फोटो (वैकल्पिक, JPG/PNG, अधिकतम 4 MB)<input name="photo" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png"/></label>
         <label className="application-consent-field"><input type="checkbox" name="declaration_accepted" value="true" required/><span>आवेदक ने जानकारी की घोषणा पढ़कर सहमति दी है। *</span></label>
-        <label className="application-consent-field"><input type="checkbox" name="public_directory_consent" value="true" required/><span>आवेदक की सार्वजनिक सदस्य सूची सहमति दर्ज है। *</span></label>
-        <label className="application-consent-field"><input type="checkbox" name="public_photo_consent" value="true"/><span>अंतिम स्वीकृति के बाद फोटो सार्वजनिक दिखाने की स्पष्ट सहमति दर्ज है।</span></label>
-        <p className="application-membership-number-note">दर्ज सदस्यता संख्या केवल अंतिम स्वीकृति पर लागू होगी। खाली छोड़ने पर स्वीकृति trigger संख्या जारी करेगा।</p>
+        {featureSchemaReady ? <>
+          <label>सदस्यता संख्या (यदि पहले से आवंटित)<input name="requested_membership_no" maxLength={40}/></label>
+          <label className="application-consent-field"><input type="checkbox" name="public_directory_consent" value="true" required/><span>आवेदक की सार्वजनिक सदस्य सूची सहमति दर्ज है। *</span></label>
+          <label className="application-consent-field"><input type="checkbox" name="public_photo_consent" value="true"/><span>अंतिम स्वीकृति के बाद फोटो सार्वजनिक दिखाने की स्पष्ट सहमति दर्ज है।</span></label>
+          <p className="application-membership-number-note">दर्ज सदस्यता संख्या केवल अंतिम स्वीकृति पर लागू होगी। खाली छोड़ने पर स्वीकृति trigger संख्या जारी करेगा।</p>
+        </> : <p className="application-membership-number-note">Migration 010 लागू होने तक आवेदन और फोटो निजी रूप से सुरक्षित होंगे। सदस्यता संख्या/सार्वजनिक सहमति अभी दर्ज नहीं होगी।</p>}
         <button className="button gold" disabled={busy === 'create'}>{busy === 'create' ? 'दर्ज हो रहा है…' : 'लंबित आवेदन दर्ज करें ↗'}</button>
       </form>
     </details>}
@@ -255,11 +332,12 @@ export function ApplicationManager() {
             <h3>{application.full_name}</h3>
             <span className="unitbadge">{application.approval_stage.replace('pending_', '')}</span>
           </div>
-          {photoUrls[application.id]
-            ? <div className="application-photo-link"><a href={photoUrls[application.id]} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" aria-label={`${application.full_name} की निजी आवेदन फोटो खोलें`}><img className="application-photo" src={photoUrls[application.id]} alt={`${application.full_name} की आवेदन फोटो`}/></a><small>निजी फोटो · 5 मिनट का लिंक</small><button type="button" className="textbutton" disabled={photoBusy === application.id} onClick={() => void showPhoto(application)}>नया सुरक्षित लिंक</button></div>
-            : application.has_photo
-              ? <button className="application-photo-placeholder photo-view-button" type="button" disabled={photoBusy === application.id} onClick={() => void showPhoto(application)} aria-label={`${application.full_name} की सुरक्षित फोटो देखें`}><span aria-hidden="true">▧</span><small>{photoBusy === application.id ? 'फोटो खुल रही है…' : 'सुरक्षित फोटो देखें'}</small></button>
-              : <div className="application-photo-placeholder"><span aria-hidden="true">▧</span><small>फोटो उपलब्ध नहीं</small></div>}
+          <ApplicationPhoto
+            application={application}
+            photoUrl={photoUrls[application.id]}
+            busy={photoBusy === application.id}
+            onLoad={showPhoto}
+          />
         </div>
         <label className="application-photo-replace">फोटो बदलें (JPG/PNG, 4 MB तक)<input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" disabled={photoBusy === application.id} onChange={(event) => { void replacePhoto(application, event.currentTarget.files?.[0] || null); event.currentTarget.value = ''; }}/></label>
         <div className="application-detail-grid">
@@ -305,9 +383,11 @@ export function ApplicationManager() {
           <label>संदर्भ सदस्यता संख्या<input name="referrer_member_no" defaultValue={application.referrer_member_no || ''} maxLength={40}/></label>
           <label className="fieldwide">आवेदन का परिचय<textarea name="message" defaultValue={application.message || ''} rows={3} maxLength={3000}/></label>
           <label>संगठन इकाई<select name="assigned_unit_id" defaultValue={application.assigned_unit_id || ''}><option value="">आवेदन में इकाई निर्धारित नहीं</option>{units.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
-          <label>सदस्यता संख्या (वैकल्पिक)<input name="requested_membership_no" defaultValue={application.requested_membership_no || ''} maxLength={40}/></label>
-          <label className="application-consent-field"><input type="checkbox" name="public_directory_consent" value="true" defaultChecked={application.public_directory_consent}/><span>सार्वजनिक सदस्य सूची में नाम/पद दिखाने की सहमति</span></label>
-          <label className="application-consent-field"><input type="checkbox" name="public_photo_consent" value="true" defaultChecked={application.public_photo_consent}/><span>फोटो वेबसाइट पर सार्वजनिक दिखाने की सहमति</span></label>
+          {featureSchemaReady ? <>
+            <label>सदस्यता संख्या (वैकल्पिक)<input name="requested_membership_no" defaultValue={application.requested_membership_no || ''} maxLength={40}/></label>
+            <label className="application-consent-field"><input type="checkbox" name="public_directory_consent" value="true" defaultChecked={application.public_directory_consent}/><span>सार्वजनिक सदस्य सूची में नाम/पद दिखाने की सहमति</span></label>
+            <label className="application-consent-field"><input type="checkbox" name="public_photo_consent" value="true" defaultChecked={application.public_photo_consent}/><span>फोटो वेबसाइट पर सार्वजनिक दिखाने की सहमति</span></label>
+          </> : <p className="application-membership-number-note fieldwide">Migration 010 तक manual सदस्यता संख्या और सार्वजनिक सहमति edit नहीं होगी। वर्तमान आवेदन निजी रहेगा।</p>}
           <button className="button outline darkoutline">परिवर्तन सुरक्षित करें</button>
         </form>
       </details>
@@ -322,7 +402,15 @@ export function ApplicationManager() {
           {designations.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select></label>
         {(role === 'super_admin' || application.approval_stage === 'pending_admin') && <>
-          {application.approval_stage === 'pending_admin' && <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'approve')}>स्वीकृत करें</button>}
+          {application.approval_stage === 'pending_admin' && <>
+            {!featureSchemaReady && <div className="application-approval-hint" role="status">अंतिम स्वीकृति के लिए Migration 010 लागू करें: <code>supabase/migrations/202611030010_admin_application_tools_and_public_members.sql</code></div>}
+            {!hasActiveApprovalUnit(application) && <div className="application-approval-hint" role="status">
+              {!units.some((entry) => entry.active)
+                ? <>पहले संगठन संरचना में सक्रिय इकाई बनाएँ। <a href={`/dashboard/${role}/organization`}>संगठन इकाई जोड़ें ↗</a></>
+                : 'स्वीकृति से पहले सक्रिय सदस्य इकाई चुनें।'}
+            </div>}
+            <button className="button gold" disabled={busy === application.id || !featureSchemaReady || !hasActiveApprovalUnit(application)} onClick={() => void act(application, 'approve')}>स्वीकृत करें</button>
+          </>}
           <label>अस्वीकृति कारण<input value={reason[application.id] || ''} onChange={(event) => setReason({ ...reason, [application.id]: event.target.value })}/></label>
           <button className="textbutton" disabled={busy === application.id} onClick={() => void act(application, 'reject')}>अस्वीकार करें</button>
         </>}

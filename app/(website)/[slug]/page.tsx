@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { PublicForm } from '../public-form';
-import { GalleryAlbums } from '../gallery-albums';
-import { RepresentativePhotoStrip } from '../representative-photo-strip';
-import { createClient } from '../supabase';
-import { representativeImages, type RepresentativeImage } from '../representative-images';
+import { PublicForm } from '../../public-form';
+import { GalleryAlbums } from '../../gallery-albums';
+import { RepresentativePhotoStrip } from '../../representative-photo-strip';
+import { createClient } from '../../supabase';
+import { representativeImages, type RepresentativeImage } from '../../representative-images';
 
 type PageInfo = { eyebrow: string; title: string; intro: string; kind?: string; art?: RepresentativeImage['key'] };
 const pages: Record<string, PageInfo> = {

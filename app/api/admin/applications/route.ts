@@ -3,18 +3,45 @@ import { canReviewStage, getAdminActor, isUnitInScope } from '../../../auth/admi
 
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PENDING_STAGES = ['pending_coordinator', 'pending_manager', 'pending_admin'] as const;
+const FEATURE_SCHEMA_FIELDS = ['requested_membership_no', 'public_directory_consent', 'public_photo_consent'];
+
+function isMissingFeatureSchema(error: { code?: string } | null | undefined) {
+  return error?.code === 'PGRST204' || error?.code === '42703';
+}
 
 export async function GET() {
   const { actor, db, error } = await getAdminActor();
   if (!actor || !db) return NextResponse.json({ error: error || 'अनुमति नहीं है।' }, { status: 403 });
 
-  const { data, error: queryError } = await db
+  const extendedQuery = await db
     .from('membership_applications')
     .select('id,full_name,parent_name,date_of_birth,gender,occupation,education,mobile,email,state,district,tehsil,block,address_line1,address_line2,pincode,referrer_name,referrer_member_no,declaration_accepted,message,status,approval_stage,assigned_unit_id,requested_membership_no,public_directory_consent,public_photo_consent,photo_path,created_at')
     .eq('status', 'pending')
     .order('created_at', { ascending: false })
     .limit(1000);
-  if (queryError) return NextResponse.json({ error: 'आवेदन लोड नहीं हुए। migration लागू है?' }, { status: 503 });
+  let data = extendedQuery.data;
+  let featureSchemaReady = !extendedQuery.error;
+  if (extendedQuery.error) {
+    if (!isMissingFeatureSchema(extendedQuery.error)) {
+      return NextResponse.json({ error: 'आवेदन लोड नहीं हुए। कृपया database connection और permissions जाँचें।' }, { status: 503 });
+    }
+    // Migration 010 adds these optional fields. Continue showing pending
+    // applications against the older 008 schema so an unapplied migration
+    // does not hide submitted forms from reviewers.
+    const fallbackQuery = await db.from('membership_applications')
+      .select('id,full_name,parent_name,date_of_birth,gender,occupation,education,mobile,email,state,district,tehsil,block,address_line1,address_line2,pincode,referrer_name,referrer_member_no,declaration_accepted,message,status,approval_stage,assigned_unit_id,photo_path,created_at')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    if (fallbackQuery.error) return NextResponse.json({ error: 'आवेदन लोड नहीं हुए। कृपया database migration 008 की स्थिति जाँचें।' }, { status: 503 });
+    data = (fallbackQuery.data || []).map((application) => ({
+      ...application,
+      requested_membership_no: null,
+      public_directory_consent: false,
+      public_photo_consent: false,
+    }));
+    featureSchemaReady = false;
+  }
 
   const visibleApplications = [];
   for (const app of data || []) {
@@ -37,7 +64,7 @@ export async function GET() {
       has_photo: Boolean(app.photo_path),
     };
   });
-  return NextResponse.json({ applications, actor_role: actor.role }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json({ applications, actor_role: actor.role, feature_schema_ready: featureSchemaReady }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: Request) {
@@ -216,7 +243,9 @@ export async function POST(request: Request) {
       data: { full_name: app.full_name },
       redirectTo: `${origin}/auth/callback?next=${encodeURIComponent('/dashboard/member')}`,
     });
-    if (inviteError || !invite.user) return NextResponse.json({ error: 'सदस्य निमंत्रण ईमेल भेजा नहीं जा सका।' }, { status: 503 });
+    if (inviteError || !invite.user) return NextResponse.json({
+      error: 'Supabase Auth सदस्य का invitation email नहीं भेज सका। आवेदन pending रहेगा और official ID Card जारी नहीं होगा। Auth email delivery settings/provider, sender verification और rate limit जाँचें; फिर दोबारा प्रयास करें।',
+    }, { status: 503 });
     targetUser = invite.user;
     createdByThisRequest = true;
   }
@@ -234,10 +263,13 @@ export async function POST(request: Request) {
       const { error: cleanupError } = await db.auth.admin.deleteUser(targetUser.id);
       invitationCleanupFailed = Boolean(cleanupError);
     }
+    const approvalMigrationMissing = rpcError?.code === 'PGRST202' || rpcError?.code === '42883';
     return NextResponse.json({
       error: invitationCleanupFailed
         ? 'स्वीकृति पूरी नहीं हुई और नया invitation account हटाया नहीं जा सका; Admin को जाँच करनी होगी।'
-        : 'सदस्य रिकॉर्ड और स्वीकृति पूरी नहीं हुई। आवेदन लंबित है; RPC status जाँचें।',
+        : approvalMigrationMissing
+          ? 'अंतिम स्वीकृति सेवा तैयार नहीं है। Supabase में Migration 010 लागू करना आवश्यक है।'
+          : 'सदस्य रिकॉर्ड और स्वीकृति पूरी नहीं हुई। आवेदन लंबित है; Admin database configuration जाँचे।',
     }, { status: 503 });
   }
 
@@ -270,6 +302,17 @@ export async function PATCH(request: Request) {
   if (appError) return NextResponse.json({ error: 'आवेदन की जाँच नहीं हो सकी।' }, { status: 503 });
   if (!app || app.status !== 'pending') return NextResponse.json({ error: 'संपादन योग्य लंबित आवेदन नहीं मिला।' }, { status: 404 });
   if (!await canReviewStage(db, actor, app)) return NextResponse.json({ error: 'यह आवेदन आपके समीक्षा चरण या संगठन क्षेत्र में नहीं है।' }, { status: 403 });
+
+  const submittedFeatureField = FEATURE_SCHEMA_FIELDS.some((field) => Object.hasOwn(body, field));
+  if (submittedFeatureField) {
+    const { error: featureSchemaError } = await db.from('membership_applications')
+      .select(FEATURE_SCHEMA_FIELDS.join(','))
+      .limit(0);
+    if (featureSchemaError && isMissingFeatureSchema(featureSchemaError)) {
+      return NextResponse.json({ error: 'सदस्यता संख्या और सार्वजनिक सहमति संपादन के लिए Migration 010 लागू करना आवश्यक है। बाकी आवेदन विवरण सुरक्षित रखने के लिए इन्हें अभी नहीं बदला गया।' }, { status: 409 });
+    }
+    if (featureSchemaError) return NextResponse.json({ error: 'नई आवेदन सुविधाओं की schema जाँच नहीं हो सकी।' }, { status: 503 });
+  }
 
   const allowedText = ['full_name','parent_name','mobile','email','date_of_birth','gender','occupation','education','state','district','tehsil','block','address_line1','address_line2','pincode','referrer_name','referrer_member_no','message','requested_membership_no'] as const;
   const update: Record<string, unknown> = {};

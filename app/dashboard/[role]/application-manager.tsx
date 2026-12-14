@@ -38,6 +38,17 @@ function value(text: string | null | undefined) {
   return text?.trim() || '—';
 }
 
+function approvalStageLabel(stage: string | null | undefined) {
+  switch (stage) {
+    case 'pending_coordinator': return 'समन्वयक समीक्षा';
+    case 'pending_manager': return 'प्रबंधक समीक्षा';
+    case 'pending_admin': return 'अंतिम Admin समीक्षा';
+    case 'approved': return 'स्वीकृत';
+    case 'rejected': return 'अस्वीकृत';
+    default: return 'समीक्षा लंबित';
+  }
+}
+
 const genderLabels: Record<string, string> = {
   male: 'पुरुष',
   female: 'महिला',
@@ -330,7 +341,7 @@ export function ApplicationManager() {
           <div>
             <small className="application-ref-label">संदर्भ: {application.application_reference}</small>
             <h3>{application.full_name}</h3>
-            <span className="unitbadge">{application.approval_stage.replace('pending_', '')}</span>
+            <span className="unitbadge">{approvalStageLabel(application.approval_stage)}</span>
           </div>
           <ApplicationPhoto
             application={application}
@@ -409,15 +420,15 @@ export function ApplicationManager() {
                 ? <>पहले संगठन संरचना में सक्रिय इकाई बनाएँ। <a href={`/dashboard/${role}/organization`}>संगठन इकाई जोड़ें ↗</a></>
                 : 'स्वीकृति से पहले सक्रिय सदस्य इकाई चुनें।'}
             </div>}
-            <button className="button gold" disabled={busy === application.id || !featureSchemaReady || !hasActiveApprovalUnit(application)} onClick={() => void act(application, 'approve')}>स्वीकृत करें</button>
+            <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'approve')}>अंतिम स्वीकृति करें</button>
           </>}
           <label>अस्वीकृति कारण<input value={reason[application.id] || ''} onChange={(event) => setReason({ ...reason, [application.id]: event.target.value })}/></label>
           <button className="textbutton" disabled={busy === application.id} onClick={() => void act(application, 'reject')}>अस्वीकार करें</button>
         </>}
-        {role === 'super_admin' && ['pending_coordinator', 'pending_manager'].includes(application.approval_stage) && <button className="button outline darkoutline" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>अगले चरण को भेजें ↗</button>}
+        {role === 'super_admin' && ['pending_coordinator', 'pending_manager'].includes(application.approval_stage) && <button className="button outline darkoutline" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>}
         <button className="textbutton keep-pending-button" disabled={busy === application.id} onClick={() => void act(application, 'keep_pending')}>लंबित रखें</button>
       </div> : <div className="applicationactions">
-        <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>अगले चरण को भेजें ↗</button>
+        <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>
         <button className="textbutton keep-pending-button" disabled={busy === application.id} onClick={() => void act(application, 'keep_pending')}>लंबित रखें</button>
       </div>}
     </article>)}

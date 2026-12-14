@@ -404,13 +404,20 @@ export function AdminIDCardManager() {
   }
 
   async function approveAndGenerateCard() {
-    if (!selectedApplication || selectedApplication.approval_stage !== 'pending_admin') return;
+    if (!selectedApplication || !['pending_admin', 'pending_coordinator', 'pending_manager'].includes(selectedApplication.approval_stage)) return;
+    const directSuperAdminApproval = selectedApplication.approval_stage !== 'pending_admin';
+    if (directSuperAdminApproval && actorRole !== 'super_admin') {
+      setApprovalMessage('Coordinator/Manager चरण छोड़कर अंतिम approval केवल Super Admin कर सकता है।');
+      return;
+    }
     if (!approvalUnitId) {
       setApprovalMessage('अंतिम स्वीकृति से पहले सक्रिय संगठन इकाई चुनें।');
       return;
     }
     const confirmed = window.confirm(
-      'यह आवेदन अंतिम रूप से स्वीकृत होगा। सदस्य खाता आमंत्रित/लिंक किया जाएगा और स्वीकृति के बाद ID Card जारी होगा। क्या जारी रखें?',
+      directSuperAdminApproval
+        ? 'यह आवेदन Coordinator/Manager चरण छोड़कर सीधे अंतिम रूप से स्वीकृत होगा। चरण छोड़ने का audit record बनेगा, सदस्य खाता आमंत्रित/लिंक होगा और स्वीकृति के बाद ID Card जारी होगा। क्या जारी रखें?'
+        : 'यह आवेदन अंतिम रूप से स्वीकृत होगा। सदस्य खाता आमंत्रित/लिंक किया जाएगा और स्वीकृति के बाद ID Card जारी होगा। क्या जारी रखें?',
     );
     if (!confirmed) return;
 
@@ -543,7 +550,9 @@ export function AdminIDCardManager() {
           <p className="id-card-selected-applicant"><b>चयनित आवेदक:</b> {selectedApplication.full_name}</p>
           <button type="button" className="button outline darkoutline" onClick={() => setApplicationPreviewVisible(true)}>आवेदन ID Card बनाएं / PDF डाउनलोड करें</button>
           <small className="application-id-card-help">इससे चयनित आवेदन की फोटो और विवरण वाला front/back PDF preview खुलेगा। Official membership ID अंतिम स्वीकृति के बाद बनेगी।</small>
-          {selectedApplication.approval_stage === 'pending_admin' ? <div className="id-card-approval-controls">
+          {selectedApplication.approval_stage === 'pending_admin'
+            || (actorRole === 'super_admin' && ['pending_coordinator', 'pending_manager'].includes(selectedApplication.approval_stage))
+            ? <div className="id-card-approval-controls">
             <label>सक्रिय संगठन इकाई
               <select value={approvalUnitId} onChange={(event) => setApprovalUnitId(event.target.value)} disabled={approvalOptionsLoading || approvingAndGenerating}>
                 <option value="">इकाई चुनें…</option>
@@ -557,8 +566,9 @@ export function AdminIDCardManager() {
               </select>
             </label>
             {approvalMessage && <p className="status" role="status">{approvalMessage}</p>}
+            {selectedApplication.approval_stage !== 'pending_admin' && <small>सीधी अंतिम स्वीकृति के लिए पहले Migration 010 और फिर Migration 011 लागू होना चाहिए; Coordinator/Manager चरण audit record के साथ छोड़े जाएँगे।</small>}
             <button type="button" className="button gold" onClick={() => void approveAndGenerateCard()} disabled={approvalOptionsLoading || approvingAndGenerating || !approvalUnitId}>
-              {approvingAndGenerating ? 'स्वीकृति जारी है…' : 'अंतिम स्वीकृति + ID Card जारी करें'}
+              {approvingAndGenerating ? 'स्वीकृति जारी है…' : selectedApplication.approval_stage === 'pending_admin' ? 'अंतिम स्वीकृति + ID Card जारी करें' : 'सीधे अंतिम स्वीकृति + ID Card जारी करें'}
             </button>
             <small>यह अंतिम approval करेगा; केवल कार्ड बनाने की क्रिया नहीं है।</small>
           </div> : <>

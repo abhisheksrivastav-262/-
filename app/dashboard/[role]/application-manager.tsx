@@ -230,10 +230,13 @@ export function ApplicationManager() {
       setMessage('अंतिम स्वीकृति के लिए Migration 010 आवश्यक है। पहले supabase/migrations/202611030010_admin_application_tools_and_public_members.sql को database में लागू करें।');
       return;
     }
+    const directSuperAdminApproval = action === 'approve' && role === 'super_admin' && application.approval_stage !== 'pending_admin';
     const prompt = action === 'reject'
       ? 'इस आवेदन को अस्वीकार करें?'
       : action === 'approve'
-        ? 'इस सदस्यता आवेदन को अंतिम रूप से स्वीकृत करें?'
+        ? directSuperAdminApproval
+          ? 'यह आवेदन Coordinator/Manager चरण छोड़कर सीधे अंतिम रूप से स्वीकृत होगा और सदस्यता संख्या व ID Card जारी होंगे। क्या आप जारी रखना चाहते हैं?'
+          : 'इस सदस्यता आवेदन को अंतिम रूप से स्वीकृत करें?'
         : action === 'advance'
           ? 'आवेदन अगले समीक्षा चरण को भेजें?'
           : 'आवेदन को इसी चरण में लंबित रखें?';
@@ -447,14 +450,17 @@ export function ApplicationManager() {
           {designations.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select></label>
         {(role === 'super_admin' || application.approval_stage === 'pending_admin') && <>
-          {application.approval_stage === 'pending_admin' && <>
+          {(application.approval_stage === 'pending_admin' || role === 'super_admin') && <>
             {!featureSchemaReady && <div className="application-approval-hint" role="status">अंतिम स्वीकृति के लिए Migration 010 लागू करें: <code>supabase/migrations/202611030010_admin_application_tools_and_public_members.sql</code></div>}
+            {role === 'super_admin' && application.approval_stage !== 'pending_admin' && <div className="application-approval-hint" role="status">सीधी अंतिम स्वीकृति चालू करने के लिए Supabase में Migration 011 लागू होना चाहिए। इससे Coordinator/Manager चरण audit record के साथ छोड़े जाएँगे।</div>}
             {!hasActiveApprovalUnit(application) && <div className="application-approval-hint" role="status">
               {!units.some((entry) => entry.active)
                 ? <>पहले संगठन संरचना में सक्रिय इकाई बनाएँ। <a href={`/dashboard/${role}/organization`}>संगठन इकाई जोड़ें ↗</a></>
                 : 'स्वीकृति से पहले सक्रिय सदस्य इकाई चुनें।'}
             </div>}
-            <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'approve')}>अंतिम स्वीकृति करें</button>
+            <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'approve')}>
+              {application.approval_stage === 'pending_admin' ? 'अंतिम स्वीकृति करें' : 'सीधे अंतिम स्वीकृति करें'}
+            </button>
           </>}
           <label>अस्वीकृति कारण<input value={reason[application.id] || ''} onChange={(event) => setReason({ ...reason, [application.id]: event.target.value })}/></label>
           <button className="textbutton" disabled={busy === application.id} onClick={() => void act(application, 'reject')}>अस्वीकार करें</button>

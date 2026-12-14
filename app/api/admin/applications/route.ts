@@ -159,7 +159,7 @@ export async function POST(request: Request) {
   if (actor.role === 'admin' && app.approval_stage !== 'pending_admin') {
     return NextResponse.json({ error: 'अंतिम निर्णय केवल Admin समीक्षा चरण में किया जा सकता है।' }, { status: 403 });
   }
-  if (action === 'approve' && app.approval_stage !== 'pending_admin') {
+  if (action === 'approve' && actor.role !== 'super_admin' && app.approval_stage !== 'pending_admin') {
     return NextResponse.json({ error: 'अंतिम स्वीकृति केवल Admin समीक्षा चरण में की जा सकती है।' }, { status: 409 });
   }
 
@@ -220,6 +220,15 @@ export async function POST(request: Request) {
     if (!designation?.active) return NextResponse.json({ error: 'संगठन द्वारा स्वीकृत पदनाम चुनें।' }, { status: 400 });
   }
 
+  if (actor.role === 'super_admin' && app.approval_stage !== 'pending_admin') {
+    const { data: directApprovalReady, error: readinessError } = await db.rpc('super_admin_direct_approval_ready');
+    if (readinessError || directApprovalReady !== true) {
+      return NextResponse.json({
+        error: 'सीधी अंतिम स्वीकृति के लिए पहले Migration 010 और फिर Migration 011 लागू करें। Migration 011: supabase/migrations/202612140011_super_admin_direct_final_approval.sql। कोई invitation नहीं भेजा गया और आवेदन लंबित है।',
+      }, { status: 503 });
+    }
+  }
+
   const { data: authList, error: listError } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 });
   if (listError) return NextResponse.json({ error: 'मौजूदा Auth खाते की जाँच नहीं हो सकी।' }, { status: 503 });
   let targetUser = (authList.users || []).find(
@@ -264,9 +273,14 @@ export async function POST(request: Request) {
       invitationCleanupFailed = Boolean(cleanupError);
     }
     const approvalMigrationMissing = rpcError?.code === 'PGRST202' || rpcError?.code === '42883';
+    const directApprovalMigrationMissing = actor.role === 'super_admin'
+      && app.approval_stage !== 'pending_admin'
+      && rpcError?.message?.includes('Application is not pending for final approval');
     return NextResponse.json({
       error: invitationCleanupFailed
         ? 'स्वीकृति पूरी नहीं हुई और नया invitation account हटाया नहीं जा सका; Admin को जाँच करनी होगी।'
+        : directApprovalMigrationMissing
+          ? 'सीधी अंतिम स्वीकृति के लिए पहले Migration 010 और फिर Migration 011 लागू करें: supabase/migrations/202612140011_super_admin_direct_final_approval.sql। आवेदन अभी लंबित है।'
         : approvalMigrationMissing
           ? 'अंतिम स्वीकृति सेवा तैयार नहीं है। Supabase में Migration 010 लागू करना आवश्यक है।'
           : 'सदस्य रिकॉर्ड और स्वीकृति पूरी नहीं हुई। आवेदन लंबित है; Admin database configuration जाँचे।',

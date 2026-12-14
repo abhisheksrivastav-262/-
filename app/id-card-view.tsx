@@ -541,7 +541,8 @@ export function AdminIDCardManager() {
           </dl>
           {applicationPhotoMessage && <p className="status" role="status">{applicationPhotoMessage}</p>}
           <p className="id-card-selected-applicant"><b>चयनित आवेदक:</b> {selectedApplication.full_name}</p>
-          <button type="button" className="button outline darkoutline" onClick={() => setApplicationPreviewVisible(true)}>आवेदन ID Card preview / print</button>
+          <button type="button" className="button outline darkoutline" onClick={() => setApplicationPreviewVisible(true)}>आवेदन ID Card बनाएं / PDF डाउनलोड करें</button>
+          <small className="application-id-card-help">इससे चयनित आवेदन की फोटो और विवरण वाला front/back PDF preview खुलेगा। Official membership ID अंतिम स्वीकृति के बाद बनेगी।</small>
           {selectedApplication.approval_stage === 'pending_admin' ? <div className="id-card-approval-controls">
             <label>सक्रिय संगठन इकाई
               <select value={approvalUnitId} onChange={(event) => setApprovalUnitId(event.target.value)} disabled={approvalOptionsLoading || approvingAndGenerating}>

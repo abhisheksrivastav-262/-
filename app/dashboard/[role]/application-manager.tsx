@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ApplicantIDCardPreview } from '../../id-card-view';
 
 type Application = {
   id: string;
@@ -117,6 +118,8 @@ export function ApplicationManager() {
   const [reason, setReason] = useState<Record<string, string>>({});
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [photoBusy, setPhotoBusy] = useState('');
+  const [cardApplication, setCardApplication] = useState<Application | null>(null);
+  const [cardPhotoUrl, setCardPhotoUrl] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
@@ -165,6 +168,30 @@ export function ApplicationManager() {
     } finally {
       setPhotoBusy('');
     }
+  }
+
+  async function generateApplicantCard(application: Application) {
+    setMessage('');
+    setCardPhotoUrl('');
+    setPhotoBusy(application.id);
+    let photoUrl = '';
+    if (application.has_photo) {
+      try {
+        const response = await fetch(`/api/admin/applications/${application.id}/photo`, { cache: 'no-store' });
+        const result = await response.json();
+        if (response.ok && typeof result.photo_url === 'string') {
+          photoUrl = result.photo_url;
+          setPhotoUrls((current) => ({ ...current, [application.id]: photoUrl }));
+        } else {
+          setMessage(result.error || 'फोटो नहीं खुली; कार्ड फोटो placeholder के साथ खुलेगा।');
+        }
+      } catch {
+        setMessage('फोटो नहीं खुली; कार्ड फोटो placeholder के साथ खुलेगा।');
+      }
+    }
+    setCardPhotoUrl(photoUrl);
+    setCardApplication(application);
+    setPhotoBusy('');
   }
 
   async function replacePhoto(application: Application, file: File | null) {
@@ -403,6 +430,13 @@ export function ApplicationManager() {
         </form>
       </details>
 
+      <div className="application-card-generate-action">
+        <button type="button" className="button outline darkoutline" disabled={photoBusy === application.id} onClick={() => void generateApplicantCard(application)}>
+          {photoBusy === application.id ? 'आवेदन कार्ड तैयार हो रहा है…' : 'आवेदन ID Card बनाएं / PDF डाउनलोड करें'}
+        </button>
+        <small>यह लंबित आवेदन का print/share preview है; official membership ID अंतिम स्वीकृति के बाद जारी होगी।</small>
+      </div>
+
       {role === 'admin' || role === 'super_admin' ? <div className="applicationactions">
         <label>सदस्य इकाई<select value={unit[application.id] ?? application.assigned_unit_id ?? ''} onChange={(event) => setUnit({ ...unit, [application.id]: event.target.value })}>
           <option value="">इकाई चुनें</option>
@@ -433,5 +467,12 @@ export function ApplicationManager() {
       </div>}
     </article>)}
     {!items.length && <p className="emptycms">आपके चरण में कोई लंबित आवेदन नहीं है।</p>}
+    {cardApplication && <ApplicantIDCardPreview
+      application={cardApplication}
+      photoUrl={cardPhotoUrl}
+      unit={cardApplication.assigned_unit?.name || ''}
+      designation=""
+      onClose={() => setCardApplication(null)}
+    />}
   </section>;
 }

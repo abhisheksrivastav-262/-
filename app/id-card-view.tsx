@@ -164,7 +164,7 @@ type AdminCardRow = {
   has_photo: boolean;
 };
 
-type AdminApplicationCandidate = {
+export type AdminApplicationCandidate = {
   id: string;
   full_name: string;
   parent_name: string | null;
@@ -211,7 +211,7 @@ function applicationDate(value: string | null) {
   return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString('hi-IN');
 }
 
-function ApplicantIDCardPreview({ application, photoUrl, unit, designation, onClose }: {
+export function ApplicantIDCardPreview({ application, photoUrl, unit, designation, onClose }: {
   application: AdminApplicationCandidate;
   photoUrl: string;
   unit: string;

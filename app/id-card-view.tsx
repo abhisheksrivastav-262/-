@@ -196,6 +196,15 @@ function applicationValue(value: string | null | undefined) {
   return value?.trim() || '—';
 }
 
+function applicationStageLabel(stage: string | null | undefined) {
+  switch (stage) {
+    case 'pending_coordinator': return 'समन्वयक समीक्षा';
+    case 'pending_manager': return 'प्रबंधक समीक्षा';
+    case 'pending_admin': return 'अंतिम Admin समीक्षा';
+    default: return 'समीक्षा लंबित';
+  }
+}
+
 function applicationDate(value: string | null) {
   if (!value) return '—';
   const parsed = new Date(`${value.slice(0, 10)}T00:00:00`);
@@ -289,6 +298,7 @@ export function AdminIDCardManager() {
   const [approvalOptionsLoading, setApprovalOptionsLoading] = useState(false);
   const [approvingAndGenerating, setApprovingAndGenerating] = useState(false);
   const [approvalMessage, setApprovalMessage] = useState('');
+  const [actorRole, setActorRole] = useState('');
   const [applicationPreviewVisible, setApplicationPreviewVisible] = useState(false);
   const [selected, setSelected] = useState<MembershipCard | null>(null);
   const [query, setQuery] = useState('');
@@ -306,8 +316,13 @@ export function AdminIDCardManager() {
       const [result, applicationResult] = await Promise.all([response.json(), applicationResponse.json()]);
       if (!response.ok) throw new Error(result.error || 'ID Card सूची लोड नहीं हुई।');
       setCards(result.cards || []);
-      if (applicationResponse.ok) setApplications(applicationResult.applications || []);
-      else setApplications([]);
+      if (applicationResponse.ok) {
+        setApplications(applicationResult.applications || []);
+        setActorRole(applicationResult.actor_role || '');
+      } else {
+        setApplications([]);
+        setActorRole('');
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'ID Card सूची उपलब्ध नहीं है।');
     } finally {
@@ -438,6 +453,36 @@ export function AdminIDCardManager() {
     }
   }
 
+  async function advanceApplicationReview() {
+    if (!selectedApplication || !['pending_coordinator', 'pending_manager'].includes(selectedApplication.approval_stage)) return;
+    if (actorRole !== 'super_admin') {
+      setApprovalMessage('इस चरण को आगे भेजने की अनुमति केवल अधिकृत reviewer को है।');
+      return;
+    }
+    if (!window.confirm('आवेदन की समीक्षा स्वीकार करके इसे अगले निर्धारित चरण में भेजें?')) return;
+
+    setApprovingAndGenerating(true);
+    setApprovalMessage('समीक्षा चरण अपडेट हो रहा है…');
+    try {
+      const response = await fetch('/api/admin/applications', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ application_id: selectedApplication.id, action: 'advance' }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'आवेदन अगले चरण में नहीं भेजा गया।');
+      setSelectedApplication((current) => current && current.id === selectedApplication.id
+        ? { ...current, approval_stage: result.approval_stage }
+        : current);
+      setApprovalMessage(`आवेदन ${applicationStageLabel(result.approval_stage)} में भेज दिया गया।`);
+      await load();
+    } catch (error) {
+      setApprovalMessage(error instanceof Error ? error.message : 'आवेदन अगले चरण में नहीं भेजा गया।');
+    } finally {
+      setApprovingAndGenerating(false);
+    }
+  }
+
   async function updatePublicProfile(item: AdminCardRow, publicDirectory: boolean, publicPhoto: boolean) {
     setMessage('');
     const response = await fetch(`/api/admin/members/${item.member_id}/public-profile`, {
@@ -479,7 +524,7 @@ export function AdminIDCardManager() {
           : <div className="id-card-applicant-photo-placeholder">{applicationPhotoLoading ? 'फोटो खुल रही है…' : selectedApplication.has_photo ? 'फोटो उपलब्ध नहीं खुली' : 'फोटो उपलब्ध नहीं'}</div>}
         <div className="id-card-applicant-information">
           <h3>{selectedApplication.full_name}</h3>
-          <p className="id-card-approval-note">आवेदन लंबित है ({selectedApplication.approval_stage.replaceAll('_', ' ')}). अंतिम स्वीकृति और जारी membership number के बाद ही ID Card बनेगा। नीचे से उसी स्क्रीन पर अंतिम approval पूरा कर सकते हैं।</p>
+          <p className="id-card-approval-note">आवेदन चरण: {applicationStageLabel(selectedApplication.approval_stage)}। अंतिम स्वीकृति और जारी membership number के बाद ही official ID Card बनेगा।</p>
           <dl>
             <div><dt>आवेदन संदर्भ</dt><dd>{selectedApplication.application_reference}</dd></div>
             <div><dt>पिता / माता / जीवनसाथी</dt><dd>{applicationValue(selectedApplication.parent_name)}</dd></div>
@@ -517,7 +562,11 @@ export function AdminIDCardManager() {
             <small>यह अंतिम approval करेगा; केवल कार्ड बनाने की क्रिया नहीं है।</small>
           </div> : <>
             {approvalMessage && <p className="status" role="status">{approvalMessage}</p>}
-            <button type="button" className="button outline darkoutline" disabled>अगले समीक्षा चरण के बाद अंतिम स्वीकृति होगी</button>
+            {actorRole === 'super_admin' && ['pending_coordinator', 'pending_manager'].includes(selectedApplication.approval_stage)
+              ? <button type="button" className="button outline darkoutline" onClick={() => void advanceApplicationReview()} disabled={approvingAndGenerating}>
+                  {approvingAndGenerating ? 'समीक्षा आगे बढ़ रही है…' : 'समीक्षा स्वीकार कर अगले चरण को भेजें ↗'}
+                </button>
+              : <p className="id-card-approval-note">अगले निर्धारित समीक्षा चरण के बाद ही अंतिम approval उपलब्ध होगा।</p>}
           </>}
         </div>
       </div>}

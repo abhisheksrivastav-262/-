@@ -7,6 +7,7 @@ const descriptions: Record<string, string> = {
   users: 'खाते, भूमिकाएँ और संगठन क्षेत्र देखें।',
   applications: 'लंबित सदस्यता आवेदनों की समीक्षा करें।',
   idCards: 'जारी सदस्यता पहचान पत्र देखें और प्रबंधित करें।',
+  websiteMembers: 'वेबसाइट पर दिखने वाले उम्मीदवार का नाम, पदनाम और पासपोर्ट फ़ोटो प्रबंधित करें।',
   organization: 'संगठन इकाइयाँ और स्वीकृत पदनाम व्यवस्थित करें।',
   website: 'समिति की सार्वजनिक वेबसाइट की सामग्री प्रबंधित करें।',
 };
@@ -20,7 +21,10 @@ export default async function DashboardHome({ params }: { params: Promise<{ role
       { href: `/dashboard/${role}/users`, title: 'उपयोगकर्ता', description: descriptions.users, icon: '♙' },
     ] : []),
     ...(['super_admin', 'admin', 'member'].includes(role) ? [{ href: role === 'member' ? '/dashboard/member/id-card' : `/dashboard/${role}/id-cards`, title: 'Digital ID Cards', description: descriptions.idCards, icon: '▣' }] : []),
-    ...(['super_admin', 'admin'].includes(role) ? [{ href: `/dashboard/${role}/organization`, title: 'संगठन संरचना', description: descriptions.organization, icon: '⌘' }] : []),
+    ...(['super_admin', 'admin'].includes(role) ? [
+      { href: `/dashboard/${role}/website-members`, title: 'वेबसाइट सदस्य', description: descriptions.websiteMembers, icon: '🪪' },
+      { href: `/dashboard/${role}/organization`, title: 'संगठन संरचना', description: descriptions.organization, icon: '⌘' },
+    ] : []),
     ...(role === 'super_admin' ? [{ href: `/dashboard/${role}/website-content`, title: 'वेबसाइट सामग्री', description: descriptions.website, icon: '✎' }] : []),
   ];
 

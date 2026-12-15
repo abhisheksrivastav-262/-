@@ -20,7 +20,10 @@ export function DashboardNav({ role, email }: { role: AppRole; email: string }) 
     ...(['super_admin', 'admin', 'member'].includes(role) ? [
       { id: 'id-cards', label: 'Digital ID Cards', href: role === 'member' ? `${base}/id-card` : `${base}/id-cards`, icon: '▣' },
     ] : []),
-    ...(['super_admin', 'admin'].includes(role) ? [{ id: 'organization', label: 'संगठन संरचना', href: `${base}/organization`, icon: '⌘' }] : []),
+    ...(['super_admin', 'admin'].includes(role) ? [
+      { id: 'website-members', label: 'वेबसाइट सदस्य', href: `${base}/website-members`, icon: '🪪' },
+      { id: 'organization', label: 'संगठन संरचना', href: `${base}/organization`, icon: '⌘' },
+    ] : []),
     ...(role === 'super_admin' ? [{ id: 'website-content', label: 'वेबसाइट सामग्री', href: `${base}/website-content`, icon: '✎' }] : []),
   ];
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { DesignationApprovalControl, mergeDesignationOption, type DesignationOption } from '../../designation-approval-control';
 import { ApplicantIDCardPreview } from '../../id-card-view';
 
 type Application = {
@@ -111,7 +112,7 @@ function ApplicationPhoto({
 export function ApplicationManager() {
   const [items, setItems] = useState<Application[]>([]);
   const [units, setUnits] = useState<any[]>([]);
-  const [designations, setDesignations] = useState<any[]>([]);
+  const [designations, setDesignations] = useState<DesignationOption[]>([]);
   const [role, setRole] = useState('');
   const [unit, setUnit] = useState<Record<string, string>>({});
   const [designation, setDesignation] = useState<Record<string, string>>({});
@@ -445,10 +446,13 @@ export function ApplicationManager() {
           <option value="">इकाई चुनें</option>
           {units.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select></label>
-        <label>स्वीकृत पदनाम<select value={designation[application.id] || ''} onChange={(event) => setDesignation({ ...designation, [application.id]: event.target.value })}>
-          <option value="">निर्धारित नहीं</option>
-          {designations.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </select></label>
+        <DesignationApprovalControl
+          designations={designations}
+          value={designation[application.id] || ''}
+          disabled={busy === application.id}
+          onChange={(designationId) => setDesignation((current) => ({ ...current, [application.id]: designationId }))}
+          onCreated={(created) => setDesignations((current) => mergeDesignationOption(current, created))}
+        />
         {(role === 'super_admin' || application.approval_stage === 'pending_admin') && <>
           {(application.approval_stage === 'pending_admin' || role === 'super_admin') && <>
             {!featureSchemaReady && <div className="application-approval-hint" role="status">अंतिम स्वीकृति के लिए Migration 010 लागू करें: <code>supabase/migrations/202611030010_admin_application_tools_and_public_members.sql</code></div>}
@@ -476,8 +480,8 @@ export function ApplicationManager() {
     {cardApplication && <ApplicantIDCardPreview
       application={cardApplication}
       photoUrl={cardPhotoUrl}
-      unit={cardApplication.assigned_unit?.name || ''}
-      designation=""
+      unit={units.find((entry) => entry.id === (unit[cardApplication.id] ?? cardApplication.assigned_unit_id ?? ''))?.name || cardApplication.assigned_unit?.name || ''}
+      designation={designations.find((entry) => entry.id === (designation[cardApplication.id] || ''))?.name || ''}
       onClose={() => setCardApplication(null)}
     />}
   </section>;

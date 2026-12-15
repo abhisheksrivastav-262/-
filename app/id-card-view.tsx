@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { DesignationApprovalControl, mergeDesignationOption } from './designation-approval-control';
 import type { PublicMembershipStatus } from './id-card-domain';
 
 export type MembershipCard = {
@@ -559,12 +560,14 @@ export function AdminIDCardManager() {
                 {approvalUnits.map((unit) => <option key={unit.id} value={unit.id}>{[unit.name, unit.district, unit.state].filter(Boolean).join(' · ')}</option>)}
               </select>
             </label>
-            <label>पदनाम (वैकल्पिक)
-              <select value={approvalDesignationId} onChange={(event) => setApprovalDesignationId(event.target.value)} disabled={approvalOptionsLoading || approvingAndGenerating}>
-                <option value="">पदनाम चुनें…</option>
-                {approvalDesignations.map((designation) => <option key={designation.id} value={designation.id}>{designation.name}</option>)}
-              </select>
-            </label>
+            <DesignationApprovalControl
+              designations={approvalDesignations}
+              value={approvalDesignationId}
+              disabled={approvalOptionsLoading || approvingAndGenerating}
+              label="स्वीकृत पदनाम"
+              onChange={setApprovalDesignationId}
+              onCreated={(created) => setApprovalDesignations((current) => mergeDesignationOption(current, created))}
+            />
             {approvalMessage && <p className="status" role="status">{approvalMessage}</p>}
             {selectedApplication.approval_stage !== 'pending_admin' && <small>सीधी अंतिम स्वीकृति के लिए पहले Migration 010 और फिर Migration 011 लागू होना चाहिए; Coordinator/Manager चरण audit record के साथ छोड़े जाएँगे।</small>}
             <button type="button" className="button gold" onClick={() => void approveAndGenerateCard()} disabled={approvalOptionsLoading || approvingAndGenerating || !approvalUnitId}>

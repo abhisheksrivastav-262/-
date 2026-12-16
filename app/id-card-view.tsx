@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { DesignationApprovalControl, mergeDesignationOption } from './designation-approval-control';
 import type { PublicMembershipStatus } from './id-card-domain';
 
@@ -38,6 +39,11 @@ export function MembershipIDCard({ card, canReissue = false, onClose, onReissued
   onReissued?: () => void;
 }) {
   const [message, setMessage] = useState('');
+  const [qrFallback, setQrFallback] = useState(false);
+
+  useEffect(() => {
+    setQrFallback(false);
+  }, [card.qr_image_url]);
 
   function printCard() {
     const oldTitle = document.title;
@@ -106,7 +112,11 @@ export function MembershipIDCard({ card, canReissue = false, onClose, onReissued
       <article className="member-id-card-side member-id-card-back">
         <header className="member-card-back-header"><div><b>सदस्यता सत्यापन</b><small>QR scan करके वर्तमान स्थिति देखें</small></div><span>ABVDS</span></header>
         <div className="member-card-back-body">
-          <div className="member-card-qr"><img src={card.qr_image_url} width="118" height="118" alt={`सदस्यता सत्यापन QR ${card.membership_no}`} referrerPolicy="same-origin"/></div>
+          <div className="member-card-qr">
+            {qrFallback
+              ? <QRCodeSVG value="https://www.vdssamiti.com/members" size={118} level="Q" includeMargin title="ABVDS membership directory"/>
+              : <img src={card.qr_image_url} width="118" height="118" alt={`सदस्यता सत्यापन QR ${card.membership_no}`} referrerPolicy="same-origin" onError={() => setQrFallback(true)}/>}
+          </div>
           <div className="member-card-back-details">
             <p><small>जारी होने की तिथि</small><b>{displayDate(card.issued_at)}</b></p>
             <p><small>वैधता</small><b>{displayDate(card.valid_until)}</b></p>

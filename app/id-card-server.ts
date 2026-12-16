@@ -6,8 +6,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { createServiceClient } from './auth/admin';
 import { deriveMembershipStatus, getVerificationUrl } from './id-card-domain';
 
-const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PRIVATE_APPLICATION_PHOTO = /^applications\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png)$/i;
+const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PRIVATE_APPLICATION_PHOTO = /^applications\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png)$/i;
 
 export function hashMembershipCardToken(token: string) {
   return createHash('sha256').update(token.toLowerCase(), 'utf8').digest('hex');
@@ -53,10 +53,12 @@ export async function getMemberPhotoUrl(
   publicPhoto: boolean,
 ) {
   if (!path || path.startsWith('/') || path.split('/').includes('..')) return null;
+  if (PRIVATE_APPLICATION_PHOTO.test(path)) {
+    const { data, error } = await db.storage.from('membership-application-photos').createSignedUrl(path, 300);
+    return error ? null : data?.signedUrl || null;
+  }
   if (publicPhoto) return db.storage.from('public-media').getPublicUrl(path).data.publicUrl;
-  if (!PRIVATE_APPLICATION_PHOTO.test(path)) return null;
-  const { data, error } = await db.storage.from('membership-application-photos').createSignedUrl(path, 300);
-  return error ? null : data?.signedUrl || null;
+  return null;
 }
 
 export async function getPublicMembershipVerification(token: string) {

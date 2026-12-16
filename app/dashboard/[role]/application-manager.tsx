@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DesignationApprovalControl, mergeDesignationOption, type DesignationOption } from '../../designation-approval-control';
 import { ApplicantIDCardPreview } from '../../id-card-view';
 
+const ORG_LEVELS = ['राष्ट्रीय', 'राज्य', 'मंडल', 'जिला', 'तहसील', 'ब्लॉक', 'ग्राम पंचायत', 'नगर पंचायत', 'नगरपालिका परिषद', 'नगर निगम', 'महानगर निगम'];
+
 type Application = {
   id: string;
   application_reference: string;
@@ -32,7 +34,10 @@ type Application = {
   assigned_unit: { id: string; name: string; state: string | null; district: string | null } | null;
   has_photo: boolean;
   message: string | null;
+  status: string;
   approval_stage: string;
+  member_id: string | null;
+  membership_no: string | null;
   created_at: string;
 };
 
@@ -122,6 +127,9 @@ export function ApplicationManager() {
   const [cardApplication, setCardApplication] = useState<Application | null>(null);
   const [cardPhotoUrl, setCardPhotoUrl] = useState('');
   const [message, setMessage] = useState('');
+  const [lastApprovedMemberId, setLastApprovedMemberId] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [unitBusyId, setUnitBusyId] = useState('');
   const [busy, setBusy] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [featureSchemaReady, setFeatureSchemaReady] = useState(true);
@@ -266,8 +274,11 @@ export function ApplicationManager() {
         setMessage('आवेदन लंबित रखा गया है।');
         return;
       }
+      if (action === 'approve' && typeof result.member_id === 'string') {
+        setLastApprovedMemberId(result.member_id);
+      }
       await load();
-      setMessage('आवेदन कार्य पूरा हुआ।');
+      setMessage(action === 'approve' ? 'आवेदन स्वीकृत हो गया और सदस्य Digital ID Card सूची में जुड़ गया।' : 'आवेदन कार्य पूरा हुआ।');
     } catch {
       setMessage('आवेदन अपडेट नहीं हुआ। कृपया फिर से प्रयास करें।');
     } finally {
@@ -326,13 +337,68 @@ export function ApplicationManager() {
     return units.some((entry) => entry.active && entry.id === selectedUnitId);
   }
 
+  async function toggleUnitActive(targetUnit: any, nextActive: boolean) {
+    setUnitBusyId(targetUnit.id);
+    setMessage('');
+    try {
+      const response = await fetch('/api/admin/units', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: targetUnit.id, active: nextActive }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setMessage(result.error || 'इकाई स्थिति नहीं बदली।');
+        return;
+      }
+      setMessage(`इकाई “${targetUnit.name}” अब ${nextActive ? 'सक्रिय' : 'निष्क्रिय'} है।`);
+      await load();
+    } catch {
+      setMessage('इकाई स्थिति बदलने में त्रुटि हुई।');
+    } finally {
+      setUnitBusyId('');
+    }
+  }
+
+  function unitMetaLabel(entry: any) {
+    const levelLabel = entry.level && ORG_LEVELS[entry.level - 1] ? ORG_LEVELS[entry.level - 1] : '';
+    const loc = [entry.locality, entry.district, entry.state].filter(Boolean).join(', ');
+    return [levelLabel, loc || entry.name, entry.active ? 'सक्रिय' : 'निष्क्रिय'].filter(Boolean).join(' · ');
+  }
+
+  const visibleItems = items.filter((entry) => statusFilter === 'all' || entry.status === statusFilter);
+  const pendingCount = items.filter((entry) => entry.status === 'pending').length;
+  const approvedCount = items.filter((entry) => entry.status === 'approved').length;
+  const rejectedCount = items.filter((entry) => entry.status === 'rejected').length;
+
   return <section className="applicationmanager">
     <div className="eyebrow dark">चरणबद्ध सदस्यता कार्यप्रवाह</div>
     <h2>सदस्यता आवेदन समीक्षा</h2>
     <p>केवल आपके वर्तमान चरण और संगठन क्षेत्र के आवेदन दिखते हैं। आप लंबित विवरण सुधार सकते हैं या आवेदक की ओर से नया फ़ॉर्म दर्ज कर सकते हैं। अंतिम स्वीकृति के बाद ही सदस्यता संख्या जारी होगी।</p>
     {!featureSchemaReady && <p className="status" role="status">लंबित आवेदन दिख रहे हैं। सदस्यता संख्या/सहमति वाले नए विकल्प चालू करने के लिए database में Migration 010 लागू करना आवश्यक है।</p>}
     {(role === 'admin' || role === 'super_admin') && !units.some((entry) => entry.active) && <p className="status" role="status">अभी कोई सक्रिय संगठन इकाई उपलब्ध नहीं है। Super Admin बिना इकाई का आवेदन निजी रूप से दर्ज कर सकता है; अंतिम स्वीकृति से पहले संगठन इकाई बनाकर आवेदन में चुनना आवश्यक है।</p>}
-    {message && <p className="status" role="status">{message}</p>}
+    {message && <p className="status" role="status">{message}{lastApprovedMemberId && <> {' '}<a href={`/dashboard/${role}/id-cards?member=${encodeURIComponent(lastApprovedMemberId)}`}>Digital ID Card खोलें ↗</a></>}</p>}
+    <div className="application-status-tabs" role="tablist" aria-label="आवेदन स्थिति फ़िल्टर">
+      <button type="button" role="tab" aria-selected={statusFilter === 'all'} className={`designation-mode-chip${statusFilter === 'all' ? ' active' : ''}`} onClick={() => setStatusFilter('all')}>सभी आवेदन ({items.length})</button>
+      <button type="button" role="tab" aria-selected={statusFilter === 'pending'} className={`designation-mode-chip${statusFilter === 'pending' ? ' active' : ''}`} onClick={() => setStatusFilter('pending')}>लंबित ({pendingCount})</button>
+      <button type="button" role="tab" aria-selected={statusFilter === 'approved'} className={`designation-mode-chip${statusFilter === 'approved' ? ' active' : ''}`} onClick={() => setStatusFilter('approved')}>स्वीकृत ({approvedCount})</button>
+      <button type="button" role="tab" aria-selected={statusFilter === 'rejected'} className={`designation-mode-chip${statusFilter === 'rejected' ? ' active' : ''}`} onClick={() => setStatusFilter('rejected')}>अस्वीकृत ({rejectedCount})</button>
+    </div>
+    {(role === 'admin' || role === 'super_admin') && units.length > 0 && <details className="application-create-panel" open={units.some((entry) => !entry.active)}>
+      <summary>संगठन इकाइयाँ — सक्रिय / निष्क्रिय करें ({units.length})</summary>
+      <div className="unit-inline-toggle-list">
+        {units.map((entry) => <div className="unit-inline-toggle-row" key={entry.id}>
+          <div>
+            <b>{entry.name}</b>
+            <small>{unitMetaLabel(entry)}</small>
+          </div>
+          <div className="unit-inline-toggle-actions">
+            <button type="button" className={`designation-mode-chip${entry.active ? ' active' : ''}`} disabled={unitBusyId === entry.id || entry.active} onClick={() => void toggleUnitActive(entry, true)}>सक्रिय करें</button>
+            <button type="button" className={`designation-mode-chip${!entry.active ? ' active' : ''}`} disabled={unitBusyId === entry.id || !entry.active} onClick={() => void toggleUnitActive(entry, false)}>निष्क्रिय करें</button>
+          </div>
+        </div>)}
+      </div>
+    </details>}
     {(role === 'admin' || role === 'super_admin') && <details className="application-create-panel" open={createOpen} onToggle={(event) => setCreateOpen(event.currentTarget.open)}>
       <summary>समिति की ओर से किसी सदस्य का आवेदन भरें</summary>
       <form className="form membership-grid application-create-form" onSubmit={createApplication}>
@@ -366,7 +432,10 @@ export function ApplicationManager() {
         <button className="button gold" disabled={busy === 'create'}>{busy === 'create' ? 'दर्ज हो रहा है…' : 'लंबित आवेदन दर्ज करें ↗'}</button>
       </form>
     </details>}
-    {items.map((application) => <article className="applicationrow application-review-card" key={application.id}>
+    {visibleItems.map((application) => {
+      const selectedUnitId = unit[application.id] ?? application.assigned_unit_id ?? '';
+      const selectedUnit = units.find((entry) => entry.id === selectedUnitId) || null;
+      return <article className="applicationrow application-review-card" key={application.id}>
       <div className="application-record">
         <div className="application-record-heading">
           <div>
@@ -441,10 +510,19 @@ export function ApplicationManager() {
         <small>यह लंबित आवेदन का print/share preview है; official membership ID अंतिम स्वीकृति के बाद जारी होगी।</small>
       </div>
 
-      {role === 'admin' || role === 'super_admin' ? <div className="applicationactions">
-        <label>सदस्य इकाई<select value={unit[application.id] ?? application.assigned_unit_id ?? ''} onChange={(event) => setUnit({ ...unit, [application.id]: event.target.value })}>
+      {application.status !== 'pending' ? <div className="applicationactions">
+        <div className="application-approval-hint" role="status">
+          {application.status === 'approved'
+            ? <>यह आवेदन स्वीकृत हो चुका है।{application.membership_no ? ` सदस्यता संख्या: ${application.membership_no}` : ''}</>
+            : 'यह आवेदन अस्वीकृत किया गया है।'}
+        </div>
+        {application.status === 'approved' && <a className="button gold" href={application.member_id ? `/dashboard/${role}/id-cards?member=${encodeURIComponent(application.member_id)}` : `/dashboard/${role}/id-cards`}>
+          Digital ID Card देखें / जारी करें ↗
+        </a>}
+      </div> : role === 'admin' || role === 'super_admin' ? <div className="applicationactions">
+        <label>सदस्य इकाई<select value={selectedUnitId} onChange={(event) => setUnit({ ...unit, [application.id]: event.target.value })}>
           <option value="">इकाई चुनें</option>
-          {units.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          {units.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{!entry.active ? ' (निष्क्रिय)' : ''}</option>)}
         </select></label>
         <DesignationApprovalControl
           designations={designations}
@@ -453,14 +531,24 @@ export function ApplicationManager() {
           onChange={(designationId) => setDesignation((current) => ({ ...current, [application.id]: designationId }))}
           onCreated={(created) => setDesignations((current) => mergeDesignationOption(current, created))}
         />
+        {selectedUnit && <div className="unit-inline-toggle-row fieldwide">
+          <div>
+            <b>{selectedUnit.name}</b>
+            <small>{unitMetaLabel(selectedUnit)}</small>
+          </div>
+          <div className="unit-inline-toggle-actions">
+            <button type="button" className={`designation-mode-chip${selectedUnit.active ? ' active' : ''}`} disabled={unitBusyId === selectedUnit.id || selectedUnit.active} onClick={() => void toggleUnitActive(selectedUnit, true)}>सक्रिय करें</button>
+            <button type="button" className={`designation-mode-chip${!selectedUnit.active ? ' active' : ''}`} disabled={unitBusyId === selectedUnit.id || !selectedUnit.active} onClick={() => void toggleUnitActive(selectedUnit, false)}>निष्क्रिय करें</button>
+          </div>
+        </div>}
         {(role === 'super_admin' || application.approval_stage === 'pending_admin') && <>
           {(application.approval_stage === 'pending_admin' || role === 'super_admin') && <>
             {!featureSchemaReady && <div className="application-approval-hint" role="status">अंतिम स्वीकृति के लिए Migration 010 लागू करें: <code>supabase/migrations/202611030010_admin_application_tools_and_public_members.sql</code></div>}
             {role === 'super_admin' && application.approval_stage !== 'pending_admin' && <div className="application-approval-hint" role="status">सीधी अंतिम स्वीकृति चालू करने के लिए Supabase में Migration 011 लागू होना चाहिए। इससे Coordinator/Manager चरण audit record के साथ छोड़े जाएँगे।</div>}
             {!hasActiveApprovalUnit(application) && <div className="application-approval-hint" role="status">
               {!units.some((entry) => entry.active)
-                ? <>पहले संगठन संरचना में सक्रिय इकाई बनाएँ। <a href={`/dashboard/${role}/organization`}>संगठन इकाई जोड़ें ↗</a></>
-                : 'स्वीकृति से पहले सक्रिय सदस्य इकाई चुनें।'}
+                ? <>पहले संगठन इकाई सक्रिय करें। <a href={`/dashboard/${role}/organization`}>संगठन इकाई जोड़ें ↗</a></>
+                : 'स्वीकृति से पहले सक्रिय सदस्य इकाई चुनें या ऊपर से इकाई सक्रिय करें।'}
             </div>}
             <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'approve')}>
               {application.approval_stage === 'pending_admin' ? 'अंतिम स्वीकृति करें' : 'सीधे अंतिम स्वीकृति करें'}
@@ -475,8 +563,9 @@ export function ApplicationManager() {
         <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>
         <button className="textbutton keep-pending-button" disabled={busy === application.id} onClick={() => void act(application, 'keep_pending')}>लंबित रखें</button>
       </div>}
-    </article>)}
-    {!items.length && <p className="emptycms">आपके चरण में कोई लंबित आवेदन नहीं है।</p>}
+    </article>;
+    })}
+    {!visibleItems.length && <p className="emptycms">इस श्रेणी में कोई आवेदन नहीं है।</p>}
     {cardApplication && <ApplicantIDCardPreview
       application={cardApplication}
       photoUrl={cardPhotoUrl}

@@ -207,3 +207,11 @@
 .member-serial-badge{display:inline-block;width:max-content;margin-bottom:4px;padding:2px 8px;border:1px solid #e6d7bd;background:#fbf4e7;color:#8e581f;font:700 10px 'DM Sans',sans-serif;letter-spacing:.3px}
 @media(max-width:960px){.directory-filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.directory-filter-bar{grid-template-columns:1fr}}
+.application-status-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.unit-inline-toggle-list{display:grid;gap:8px;margin-top:12px}
+.unit-inline-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid #e6dfd2;background:#fff}
+.unit-inline-toggle-row>div:first-child{display:grid;gap:3px;min-width:0}
+.unit-inline-toggle-row b{color:var(--navy);font-size:12px}
+.unit-inline-toggle-row small{color:var(--muted);font-size:10px}
+.unit-inline-toggle-actions{display:flex;gap:6px;flex-wrap:wrap}
+.applicationactions .fieldwide{grid-column:1/-1}

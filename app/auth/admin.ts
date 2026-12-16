@@ -72,6 +72,38 @@ export function roleRank(role: AppRole) {
   return ranks[role];
 }
 
+export async function isUnitInHierarchy(
+  db: NonNullable<ReturnType<typeof createServiceClient>>,
+  actor: AdminActor,
+  targetUnitId: string | null | undefined,
+) {
+  if (!targetUnitId || !UUID_PATTERN.test(targetUnitId)) return false;
+  if (actor.role === 'super_admin') {
+    const { data: unit, error } = await db
+      .from('organizational_units')
+      .select('id')
+      .eq('id', targetUnitId)
+      .maybeSingle();
+    return !error && Boolean(unit?.id);
+  }
+  if (!actor.profile.org_unit_id || !UUID_PATTERN.test(actor.profile.org_unit_id)) return false;
+
+  let current: string | null = targetUnitId;
+  for (let hops = 0; current && hops < 12; hops++) {
+    const { data, error }: { data: { parent_id: string | null } | null; error: unknown } = await db
+      .from('organizational_units')
+      .select('parent_id')
+      .eq('id', current)
+      .maybeSingle();
+    if (error || !data) return false;
+    if (current === actor.profile.org_unit_id) return true;
+    if (data.parent_id !== null && !UUID_PATTERN.test(data.parent_id)) return false;
+    current = data.parent_id;
+  }
+
+  return false;
+}
+
 export async function isUnitInScope(
   db: NonNullable<ReturnType<typeof createServiceClient>>,
   actor: AdminActor,
@@ -135,8 +167,8 @@ export async function canReviewStage(
 ) {
   if (actor.role === 'super_admin') return true;
   // Admins must never review an unassigned application.
-  if (!app.assigned_unit_id || !await isUnitInScope(db, actor, app.assigned_unit_id)) return false;
-  if (actor.role === 'admin' && app.approval_stage === 'pending_admin') return true;
+  if (!app.assigned_unit_id || !await isUnitInHierarchy(db, actor, app.assigned_unit_id)) return false;
+  if (actor.role === 'admin' && ['pending_coordinator', 'pending_manager', 'pending_admin'].includes(app.approval_stage || '')) return true;
   if (actor.role === 'manager' && app.approval_stage === 'pending_manager') return true;
   if (actor.role === 'coordinator' && app.approval_stage === 'pending_coordinator') return true;
   return false;

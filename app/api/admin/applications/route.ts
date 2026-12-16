@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { canReviewStage, getAdminActor, isUnitInScope } from '../../../auth/admin';
+import { canReviewStage, getAdminActor, isUnitInHierarchy, isUnitInScope } from '../../../auth/admin';
 
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PENDING_STAGES = ['pending_coordinator', 'pending_manager', 'pending_admin'] as const;
@@ -16,7 +16,7 @@ export async function GET() {
   const extendedQuery = await db
     .from('membership_applications')
     .select('id,full_name,parent_name,date_of_birth,gender,occupation,education,mobile,email,state,district,tehsil,block,address_line1,address_line2,pincode,referrer_name,referrer_member_no,declaration_accepted,message,status,approval_stage,assigned_unit_id,requested_membership_no,public_directory_consent,public_photo_consent,photo_path,created_at')
-    .eq('status', 'pending')
+    .in('status', ['pending', 'approved', 'rejected'])
     .order('created_at', { ascending: false })
     .limit(1000);
   let data = extendedQuery.data;
@@ -30,7 +30,7 @@ export async function GET() {
     // does not hide submitted forms from reviewers.
     const fallbackQuery = await db.from('membership_applications')
       .select('id,full_name,parent_name,date_of_birth,gender,occupation,education,mobile,email,state,district,tehsil,block,address_line1,address_line2,pincode,referrer_name,referrer_member_no,declaration_accepted,message,status,approval_stage,assigned_unit_id,photo_path,created_at')
-      .eq('status', 'pending')
+      .in('status', ['pending', 'approved', 'rejected'])
       .order('created_at', { ascending: false })
       .limit(1000);
     if (fallbackQuery.error) return NextResponse.json({ error: 'आवेदन लोड नहीं हुए। कृपया database migration 008 की स्थिति जाँचें।' }, { status: 503 });
@@ -45,22 +45,42 @@ export async function GET() {
 
   const visibleApplications = [];
   for (const app of data || []) {
-    if (await canReviewStage(db, actor, app)) visibleApplications.push(app);
+    if (app.status === 'pending') {
+      if (await canReviewStage(db, actor, app)) visibleApplications.push(app);
+    } else if (actor.role === 'super_admin' || await isUnitInHierarchy(db, actor, app.assigned_unit_id)) {
+      visibleApplications.push(app);
+    }
   }
 
   const unitIds = [...new Set(visibleApplications.map((app) => app.assigned_unit_id).filter((id): id is string => Boolean(id)))];
-  const unitQuery = unitIds.length
-    ? await db.from('organizational_units').select('id,name,state,district').in('id', unitIds)
-    : { data: [], error: null };
+  const approvedEmails = [...new Set(visibleApplications.filter((app) => app.status === 'approved' && app.email).map((app) => String(app.email).toLowerCase()))];
+  const [unitQuery, memberQuery] = await Promise.all([
+    unitIds.length
+      ? db.from('organizational_units').select('id,name,level,state,district,locality,active').in('id', unitIds)
+      : Promise.resolve({ data: [], error: null }),
+    approvedEmails.length
+      ? db.from('members').select('id,email,membership_no,status').eq('status', 'approved').limit(1000)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
   if (unitQuery.error) return NextResponse.json({ error: 'आवेदन की संगठन इकाई लोड नहीं हुई।' }, { status: 503 });
   const units = new Map((unitQuery.data || []).map((unit) => [unit.id, unit]));
+  const membersByEmail = new Map(
+    (memberQuery.data || [])
+      .filter((m) => m.email)
+      .map((m) => [String(m.email).toLowerCase(), { id: m.id, membership_no: m.membership_no }]),
+  );
 
   const applications = visibleApplications.map((app) => {
     const application = Object.fromEntries(Object.entries(app).filter(([key]) => key !== 'photo_path'));
+    const approvedMember = app.status === 'approved' && app.email
+      ? membersByEmail.get(String(app.email).toLowerCase()) || null
+      : null;
     return {
       ...application,
       application_reference: `ABVDS-APP-${app.id.replaceAll('-', '').slice(0, 12).toUpperCase()}`,
       assigned_unit: app.assigned_unit_id ? units.get(app.assigned_unit_id) || null : null,
+      member_id: approvedMember?.id || null,
+      membership_no: approvedMember?.membership_no || null,
       has_photo: Boolean(app.photo_path),
     };
   });

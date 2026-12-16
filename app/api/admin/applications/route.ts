@@ -59,7 +59,7 @@ export async function GET() {
       ? db.from('organizational_units').select('id,name,level,state,district,locality,active').in('id', unitIds)
       : Promise.resolve({ data: [], error: null }),
     approvedEmails.length
-      ? db.from('members').select('id,email,membership_no,status').eq('status', 'approved').limit(1000)
+      ? db.from('members').select('id,email,membership_no,unit_id,designation_id,status').eq('status', 'approved').limit(1000)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (unitQuery.error) return NextResponse.json({ error: 'आवेदन की संगठन इकाई लोड नहीं हुई।' }, { status: 503 });
@@ -67,7 +67,12 @@ export async function GET() {
   const membersByEmail = new Map(
     (memberQuery.data || [])
       .filter((m) => m.email)
-      .map((m) => [String(m.email).toLowerCase(), { id: m.id, membership_no: m.membership_no }]),
+      .map((m) => [String(m.email).toLowerCase(), {
+        id: m.id,
+        membership_no: m.membership_no,
+        unit_id: m.unit_id || null,
+        designation_id: m.designation_id || null,
+      }]),
   );
 
   const applications = visibleApplications.map((app) => {
@@ -81,6 +86,8 @@ export async function GET() {
       assigned_unit: app.assigned_unit_id ? units.get(app.assigned_unit_id) || null : null,
       member_id: approvedMember?.id || null,
       membership_no: approvedMember?.membership_no || null,
+      member_unit_id: approvedMember?.unit_id || null,
+      member_designation_id: approvedMember?.designation_id || null,
       has_photo: Boolean(app.photo_path),
     };
   });
@@ -112,12 +119,67 @@ export async function POST(request: Request) {
     .eq('id', id)
     .maybeSingle();
   if (appError) return NextResponse.json({ error: 'आवेदन की जाँच नहीं हो सकी।' }, { status: 503 });
-  if (!app || app.status !== 'pending') return NextResponse.json({ error: 'लंबित आवेदन नहीं मिला।' }, { status: 404 });
-  if (!await canReviewStage(db, actor, app)) {
-    return NextResponse.json({ error: 'यह आवेदन आपके चरण या संगठन क्षेत्र में नहीं है।' }, { status: 403 });
-  }
-  if (!PENDING_STAGES.includes(app.approval_stage as (typeof PENDING_STAGES)[number])) {
-    return NextResponse.json({ error: 'आवेदन का समीक्षा चरण मान्य नहीं है।' }, { status: 409 });
+  if (!app) return NextResponse.json({ error: 'आवेदन नहीं मिला।' }, { status: 404 });
+  if (app.status !== 'pending') {
+    if (!['admin', 'super_admin'].includes(actor.role)) {
+      return NextResponse.json({ error: 'लंबित आवेदन नहीं मिला।' }, { status: 404 });
+    }
+    if (actor.role !== 'super_admin' && !await isUnitInHierarchy(db, actor, app.assigned_unit_id)) {
+      return NextResponse.json({ error: 'यह आवेदन आपके संगठन क्षेत्र में नहीं है।' }, { status: 403 });
+    }
+    if (action === 'keep_pending') {
+      await db.from('membership_applications').update({ status: 'pending', approval_stage: 'pending_admin' }).eq('id', id);
+      return NextResponse.json({ ok: true, status: 'pending', approval_stage: 'pending_admin' });
+    }
+    if (action === 'reject') {
+      const reason = String(body.reason || '').trim().slice(0, 1000);
+      if (reason.length < 3) return NextResponse.json({ error: 'अस्वीकृति का संक्षिप्त कारण लिखें।' }, { status: 400 });
+      await db.from('membership_applications').update({
+        status: 'rejected',
+        approval_stage: 'rejected',
+        rejection_reason: reason,
+        final_reviewed_by: actor.user.id,
+        final_reviewed_at: new Date().toISOString(),
+      }).eq('id', id);
+      if (app.email) {
+        await db.from('members').update({ status: 'rejected' }).ilike('email', app.email);
+      }
+      return NextResponse.json({ ok: true });
+    }
+    if (action === 'approve' && app.status === 'approved') {
+      const requestedUnitId = typeof body.unit_id === 'string' ? body.unit_id : '';
+      const unitId = requestedUnitId || app.assigned_unit_id || '';
+      if (!UUID_PATTERN.test(unitId) || !await isUnitInScope(db, actor, unitId)) {
+        return NextResponse.json({ error: 'स्वीकृति के लिए अपने क्षेत्र की संगठन इकाई चुनें।' }, { status: 403 });
+      }
+      const designationId = typeof body.designation_id === 'string' && body.designation_id ? body.designation_id : null;
+      if (designationId) {
+        if (!UUID_PATTERN.test(designationId)) return NextResponse.json({ error: 'पदनाम मान्य नहीं है।' }, { status: 400 });
+        const { data: desig } = await db.from('designations').select('id,active').eq('id', designationId).maybeSingle();
+        if (!desig?.active) return NextResponse.json({ error: 'संगठन द्वारा स्वीकृत पदनाम चुनें।' }, { status: 400 });
+      }
+      await db.from('membership_applications').update({ assigned_unit_id: unitId }).eq('id', id);
+      const { data: existingMember } = app.email
+        ? await db.from('members').select('id,user_id').ilike('email', app.email).maybeSingle()
+        : { data: null };
+      if (existingMember) {
+        await db.from('members').update({ unit_id: unitId, designation_id: designationId, status: 'approved' }).eq('id', existingMember.id);
+        if (existingMember.user_id) {
+          await db.from('profiles').update({ org_unit_id: unitId, designation_id: designationId }).eq('id', existingMember.user_id);
+        }
+        return NextResponse.json({ ok: true, member_id: existingMember.id });
+      }
+      await db.from('membership_applications').update({ status: 'pending', approval_stage: 'pending_admin' }).eq('id', id);
+    } else if (action === 'approve' && app.status === 'rejected') {
+      await db.from('membership_applications').update({ status: 'pending', approval_stage: 'pending_admin' }).eq('id', id);
+    }
+  } else {
+    if (!await canReviewStage(db, actor, app)) {
+      return NextResponse.json({ error: 'यह आवेदन आपके चरण या संगठन क्षेत्र में नहीं है।' }, { status: 403 });
+    }
+    if (!PENDING_STAGES.includes(app.approval_stage as (typeof PENDING_STAGES)[number])) {
+      return NextResponse.json({ error: 'आवेदन का समीक्षा चरण मान्य नहीं है।' }, { status: 409 });
+    }
   }
 
   if (action === 'keep_pending') {

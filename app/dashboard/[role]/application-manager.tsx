@@ -37,6 +37,8 @@ type Application = {
   approval_stage: string;
   member_id: string | null;
   membership_no: string | null;
+  member_unit_id: string | null;
+  member_designation_id: string | null;
   created_at: string;
 };
 
@@ -197,7 +199,8 @@ export function ApplicationManager() {
 
   async function act(application: Application, action: 'advance' | 'approve' | 'reject' | 'keep_pending') {
     const id = application.id;
-    const approvalUnitId = unit[id] ?? application.assigned_unit_id ?? '';
+    const approvalUnitId = unit[id] ?? application.member_unit_id ?? application.assigned_unit_id ?? '';
+    const approvalDesignationId = designation[id] ?? application.member_designation_id ?? '';
     if (action === 'reject' && !reason[id]?.trim()) {
       setMessage('अस्वीकृति का कारण लिखें।');
       return;
@@ -236,7 +239,7 @@ export function ApplicationManager() {
           application_id: id,
           action,
           unit_id: approvalUnitId,
-          designation_id: designation[id] || null,
+          designation_id: approvalDesignationId || null,
           reason: reason[id],
         }),
       });
@@ -308,7 +311,7 @@ export function ApplicationManager() {
   }
 
   function hasActiveApprovalUnit(application: Application) {
-    const selectedUnitId = unit[application.id] ?? application.assigned_unit_id ?? '';
+    const selectedUnitId = unit[application.id] ?? application.member_unit_id ?? application.assigned_unit_id ?? '';
     return units.some((entry) => entry.active && entry.id === selectedUnitId);
   }
 
@@ -464,7 +467,8 @@ export function ApplicationManager() {
       </form>
     </details>}
     {visibleItems.map((application) => {
-      const selectedUnitId = unit[application.id] ?? application.assigned_unit_id ?? '';
+      const selectedUnitId = unit[application.id] ?? application.member_unit_id ?? application.assigned_unit_id ?? '';
+      const selectedDesignationId = designation[application.id] ?? application.member_designation_id ?? '';
       const selectedUnit = units.find((entry) => entry.id === selectedUnitId) || null;
       return <article className="applicationrow application-review-card" key={application.id}>
       <div className="application-record">
@@ -534,20 +538,20 @@ export function ApplicationManager() {
         </form>
       </details>
 
-      {application.status === 'approved' || application.status === 'rejected' ? <div className="applicationactions">
-        <div className="application-approval-hint" role="status">
-          {application.status === 'approved'
-            ? <>यह आवेदन स्वीकृत हो चुका है।{application.membership_no ? ` सदस्यता संख्या: ${application.membership_no}` : ''}</>
-            : 'यह आवेदन अस्वीकृत किया गया है।'}
-        </div>
-      </div> : role === 'admin' || role === 'super_admin' ? <div className="applicationactions">
+      {role === 'admin' || role === 'super_admin' ? <div className="applicationactions">
+        {application.status === 'approved' && <div className="application-approval-hint fieldwide" role="status">
+          यह आवेदन स्वीकृत हो चुका है।{application.membership_no ? ` सदस्यता संख्या: ${application.membership_no}` : ''} नीचे से इकाई या पदनाम बदलकर फिर से अपडेट कर सकते हैं।
+        </div>}
+        {application.status === 'rejected' && <div className="application-approval-hint fieldwide" role="status">
+          यह आवेदन अस्वीकृत किया गया है। नीचे से इसे पुनः स्वीकृत या लंबित कर सकते हैं।
+        </div>}
         <label>सदस्य इकाई<select value={selectedUnitId} onChange={(event) => setUnit({ ...unit, [application.id]: event.target.value })}>
           <option value="">इकाई चुनें</option>
           {units.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{!entry.active ? ' (निष्क्रिय)' : ''}</option>)}
         </select></label>
         <DesignationApprovalControl
           designations={designations}
-          value={designation[application.id] || ''}
+          value={selectedDesignationId}
           disabled={busy === application.id}
           onChange={(designationId) => setDesignation((current) => ({ ...current, [application.id]: designationId }))}
           onCreated={(created) => setDesignations((current) => mergeDesignationOption(current, created))}

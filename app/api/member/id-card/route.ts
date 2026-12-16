@@ -24,11 +24,22 @@ export async function GET() {
     return NextResponse.json({ error: 'अंतिम स्वीकृति और मौजूदा सदस्यता संख्या के बाद ही ID Card उपलब्ध होगा।' }, { status: 404 });
   }
 
-  const { data: card, error: cardError } = await db
+  const initialCard = await db
     .from('id_cards')
     .select('id,member_id,valid_until,revoked_at,created_at,reissued_at')
     .eq('member_id', member.id)
     .maybeSingle();
+  let card: { id: string; member_id: string; valid_until: string | null; revoked_at: string | null; created_at: string; reissued_at?: string | null } | null = initialCard.data;
+  let cardError = initialCard.error;
+  if (cardError && (cardError.code === '42703' || cardError.code === 'PGRST204')) {
+    const fallbackCard = await db
+      .from('id_cards')
+      .select('id,member_id,valid_until,revoked_at,created_at')
+      .eq('member_id', member.id)
+      .maybeSingle();
+    card = fallbackCard.data;
+    cardError = fallbackCard.error;
+  }
   if (cardError) return NextResponse.json({ error: 'ID Card उपलब्ध नहीं है। Card migration लागू होने की जाँच करें।' }, { status: 503 });
   if (!card) return NextResponse.json({ error: 'ID Card अभी जारी नहीं हुआ है।' }, { status: 404 });
 

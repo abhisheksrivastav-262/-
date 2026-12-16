@@ -131,6 +131,8 @@ export function ApplicationManager() {
   const [unitBusyId, setUnitBusyId] = useState('');
   const [editingUnitId, setEditingUnitId] = useState('');
   const [unitDraft, setUnitDraft] = useState({ name: '', state: '', district: '', locality: '' });
+  const [unitCreatorForAppId, setUnitCreatorForAppId] = useState('');
+  const [newUnitForm, setNewUnitForm] = useState({ level: 1, name: '', parent_id: '', locality: '', district: '', state: '' });
   const [busy, setBusy] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [featureSchemaReady, setFeatureSchemaReady] = useState(true);
@@ -382,6 +384,51 @@ export function ApplicationManager() {
     }
   }
 
+  async function createUnitForApplication(applicationId: string) {
+    if (newUnitForm.name.trim().length < 2) {
+      setMessage('इकाई का नाम कम से कम 2 अक्षरों का लिखें।');
+      return;
+    }
+    if (newUnitForm.level > 1 && !newUnitForm.parent_id) {
+      setMessage('स्तर 2 या उससे ऊपर के लिए Parent इकाई चुनें।');
+      return;
+    }
+    setUnitBusyId(`create-${applicationId}`);
+    setMessage('');
+    try {
+      const response = await fetch('/api/admin/units', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          level: newUnitForm.level,
+          name: newUnitForm.name.trim(),
+          parent_id: newUnitForm.level > 1 ? newUnitForm.parent_id : null,
+          locality: newUnitForm.locality.trim(),
+          district: newUnitForm.district.trim(),
+          state: newUnitForm.state.trim(),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setMessage(result.error || 'नई इकाई नहीं बनी।');
+        return;
+      }
+      if (result.unit) {
+        setUnits((current) => [...current, result.unit]);
+      } else {
+        await load();
+      }
+      setUnit((current) => ({ ...current, [applicationId]: result.id }));
+      setUnitCreatorForAppId('');
+      setNewUnitForm({ level: 1, name: '', parent_id: '', locality: '', district: '', state: '' });
+      setMessage(`नई इकाई “${result.unit?.name || newUnitForm.name.trim()}” बनाकर इस आवेदन के लिए चयनित कर दी गई।`);
+    } catch {
+      setMessage('नई इकाई बनाने में त्रुटि हुई।');
+    } finally {
+      setUnitBusyId('');
+    }
+  }
+
   function unitMetaLabel(entry: any) {
     const levelLabel = entry.level && ORG_LEVELS[entry.level - 1] ? ORG_LEVELS[entry.level - 1] : '';
     const loc = [entry.locality, entry.district, entry.state].filter(Boolean).join(', ');
@@ -556,6 +603,40 @@ export function ApplicationManager() {
           onChange={(designationId) => setDesignation((current) => ({ ...current, [application.id]: designationId }))}
           onCreated={(created) => setDesignations((current) => mergeDesignationOption(current, created))}
         />
+        <div className="designation-inline-panel">
+          <div className="designation-inline-bar">
+            <span className="website-member-note">सदस्य इकाई: {selectedUnit ? `${selectedUnit.name} (${selectedUnit.active ? 'सक्रिय' : 'निष्क्रिय'})` : 'चयनित नहीं'}</span>
+            <button
+              type="button"
+              className="designation-create-toggle"
+              onClick={() => {
+                setUnitCreatorForAppId(unitCreatorForAppId === application.id ? '' : application.id);
+                setNewUnitForm({ level: 1, name: '', parent_id: '', locality: '', district: '', state: '' });
+              }}
+            >
+              {unitCreatorForAppId === application.id ? '× बंद करें' : '+ नई इकाई जोड़ें'}
+            </button>
+          </div>
+          {unitCreatorForAppId === application.id && <div className="unit-inline-edit-form">
+            <select value={newUnitForm.level} onChange={(e) => setNewUnitForm({ ...newUnitForm, level: Number(e.target.value), parent_id: '' })}>
+              {ORG_LEVELS.map((label, idx) => <option key={idx + 1} value={idx + 1}>{idx + 1}. {label}</option>)}
+            </select>
+            <input value={newUnitForm.name} onChange={(e) => setNewUnitForm({ ...newUnitForm, name: e.target.value })} placeholder="नई इकाई का नाम *" maxLength={160}/>
+            {newUnitForm.level > 1 && <select value={newUnitForm.parent_id} onChange={(e) => setNewUnitForm({ ...newUnitForm, parent_id: e.target.value })}>
+              <option value="">Parent इकाई चुनें *</option>
+              {units.filter((u) => u.level === newUnitForm.level - 1 && u.active).map((p) => <option key={p.id} value={p.id}>{p.name}{p.district ? ` · ${p.district}` : ''}</option>)}
+            </select>}
+            <input value={newUnitForm.locality} onChange={(e) => setNewUnitForm({ ...newUnitForm, locality: e.target.value })} placeholder="स्थानीय क्षेत्र" maxLength={120}/>
+            <input value={newUnitForm.district} onChange={(e) => setNewUnitForm({ ...newUnitForm, district: e.target.value })} placeholder="जिला" maxLength={100}/>
+            <input value={newUnitForm.state} onChange={(e) => setNewUnitForm({ ...newUnitForm, state: e.target.value })} placeholder="राज्य" maxLength={80}/>
+            <div className="unit-inline-toggle-actions">
+              <button type="button" className="button gold" disabled={unitBusyId === `create-${application.id}`} onClick={() => void createUnitForApplication(application.id)}>
+                {unitBusyId === `create-${application.id}` ? 'सहेजा जा रहा है…' : 'इकाई बनाएँ'}
+              </button>
+              <button type="button" className="textbutton" onClick={() => setUnitCreatorForAppId('')}>रद्द करें</button>
+            </div>
+          </div>}
+        </div>
         {selectedUnit && <div className="unit-inline-toggle-row fieldwide">
           {editingUnitId === selectedUnit.id ? <div className="unit-inline-edit-form">
             <input value={unitDraft.name} onChange={(e) => setUnitDraft({ ...unitDraft, name: e.target.value })} placeholder="इकाई का नाम *" maxLength={160}/>

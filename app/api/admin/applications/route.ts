@@ -176,12 +176,6 @@ export async function POST(request: Request) {
   if (!['admin', 'super_admin'].includes(actor.role)) {
     return NextResponse.json({ error: 'अंतिम निर्णय केवल Admin या Super Admin कर सकता है।' }, { status: 403 });
   }
-  if (actor.role === 'admin' && app.approval_stage !== 'pending_admin') {
-    return NextResponse.json({ error: 'अंतिम निर्णय केवल Admin समीक्षा चरण में किया जा सकता है।' }, { status: 403 });
-  }
-  if (action === 'approve' && actor.role !== 'super_admin' && app.approval_stage !== 'pending_admin') {
-    return NextResponse.json({ error: 'अंतिम स्वीकृति केवल Admin समीक्षा चरण में की जा सकती है।' }, { status: 409 });
-  }
 
   if (action === 'reject') {
     const reason = String(body.reason || '').trim().slice(0, 1000);
@@ -240,12 +234,23 @@ export async function POST(request: Request) {
     if (!designation?.active) return NextResponse.json({ error: 'संगठन द्वारा स्वीकृत पदनाम चुनें।' }, { status: 400 });
   }
 
-  if (actor.role === 'super_admin' && app.approval_stage !== 'pending_admin') {
-    const { data: directApprovalReady, error: readinessError } = await db.rpc('super_admin_direct_approval_ready');
-    if (readinessError || directApprovalReady !== true) {
-      return NextResponse.json({
-        error: 'सीधी अंतिम स्वीकृति के लिए पहले Migration 010 और फिर Migration 011 लागू करें। Migration 011: supabase/migrations/202612140011_super_admin_direct_final_approval.sql। कोई invitation नहीं भेजा गया और आवेदन लंबित है।',
-      }, { status: 503 });
+  if (app.approval_stage !== 'pending_admin') {
+    const directReady = actor.role === 'super_admin'
+      ? (await db.rpc('super_admin_direct_approval_ready')).data === true
+      : false;
+    if (!directReady) {
+      const { error: stageError } = await db
+        .from('membership_applications')
+        .update({
+          approval_stage: 'pending_admin',
+          reviewed_by: actor.user.id,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .eq('status', 'pending');
+      if (stageError) {
+        return NextResponse.json({ error: 'आवेदन को अंतिम समीक्षा चरण में नहीं भेजा जा सका।' }, { status: 503 });
+      }
     }
   }
 

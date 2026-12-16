@@ -471,9 +471,26 @@ export function AdminIDCardManager() {
     }
   }
 
+  async function generateOrOpenCard(item: AdminCardRow) {
+    if (item.has_card !== false) {
+      await openCard(item.member_id);
+      return;
+    }
+    setMessage('ID Card जारी किया जा रहा है…');
+    try {
+      const response = await fetch(`/api/admin/members/${item.member_id}/id-card`, { method: 'POST' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'ID Card जारी नहीं हुआ।');
+      await load();
+      await openCard(item.member_id);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'ID Card जारी नहीं हुआ।');
+    }
+  }
+
   async function advanceApplicationReview() {
     if (!selectedApplication || !['pending_coordinator', 'pending_manager'].includes(selectedApplication.approval_stage)) return;
-    if (actorRole !== 'super_admin') {
+    if (!['super_admin', 'admin'].includes(actorRole)) {
       setApprovalMessage('इस चरण को आगे भेजने की अनुमति केवल अधिकृत reviewer को है।');
       return;
     }
@@ -586,7 +603,7 @@ export function AdminIDCardManager() {
             <small>यह अंतिम approval करेगा; केवल कार्ड बनाने की क्रिया नहीं है।</small>
           </div> : <>
             {approvalMessage && <p className="status" role="status">{approvalMessage}</p>}
-            {actorRole === 'super_admin' && ['pending_coordinator', 'pending_manager'].includes(selectedApplication.approval_stage)
+            {['super_admin', 'admin'].includes(actorRole) && ['pending_coordinator', 'pending_manager'].includes(selectedApplication.approval_stage)
               ? <button type="button" className="button outline darkoutline" onClick={() => void advanceApplicationReview()} disabled={approvingAndGenerating}>
                   {approvingAndGenerating ? 'समीक्षा आगे बढ़ रही है…' : 'समीक्षा स्वीकार कर अगले चरण को भेजें ↗'}
                 </button>
@@ -598,7 +615,7 @@ export function AdminIDCardManager() {
     <div className="id-card-manager-filters"><input aria-label="सदस्य कार्ड खोजें" placeholder="नाम, सदस्यता संख्या या इकाई खोजें" value={query} onChange={(event) => setQuery(event.target.value)}/><select aria-label="कार्ड स्थिति" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">सभी स्थितियाँ</option><option value="Active">सक्रिय</option><option value="Suspended">निलंबित</option><option value="Inactive">निष्क्रिय / समाप्त</option><option value="Invalid">अमान्य</option></select></div>
     {message && <p className="status" role="status">{message}</p>}
     {loading ? <p className="status">ID Card सूची लोड हो रही है…</p> : <div className="id-card-table"><div className="id-card-list-row id-card-list-head"><span>सदस्य</span><span>पदनाम / इकाई</span><span>स्थिति</span><span>कार्य</span></div>
-      {filtered.map((item) => <div className="id-card-list-row" key={item.member_id}><span><b>{item.full_name}</b><small>{item.membership_no || 'सदस्यता संख्या उपलब्ध नहीं'}</small><small>{item.public_directory ? 'वेबसाइट सदस्य सूची में' : 'वेबसाइट सूची में नहीं'}</small></span><span>{item.designation || '—'}<small>{item.unit || '—'}</small></span><span><i className={`id-card-status-dot status-${item.status.toLowerCase()}`}/>{item.has_card === false ? 'ID Card लंबित' : item.status === 'Inactive' && item.member_status === 'expired' ? 'Expired' : item.status}</span><div className="id-card-admin-actions"><label><input type="checkbox" checked={item.public_directory} disabled={item.member_status !== 'approved' || (!item.public_directory && !item.public_directory_consent)} onChange={(event) => void updatePublicProfile(item, event.target.checked, event.target.checked && item.public_photo)}/> नाम सार्वजनिक</label><label><input type="checkbox" checked={item.public_photo} disabled={item.member_status !== 'approved' || !item.public_directory || !item.has_photo || !item.public_photo_consent} onChange={(event) => void updatePublicProfile(item, item.public_directory, event.target.checked)}/> फोटो सार्वजनिक</label><button className="button outline darkoutline" type="button" onClick={() => void openCard(item.member_id)}>देखें / Reissue ↗</button></div></div>)}
+      {filtered.map((item) => <div className="id-card-list-row" key={item.member_id}><span><b>{item.full_name}</b><small>{item.membership_no || 'सदस्यता संख्या उपलब्ध नहीं'}</small><small>{item.public_directory ? 'वेबसाइट सदस्य सूची में' : 'वेबसाइट सूची में नहीं'}</small></span><span>{item.designation || '—'}<small>{item.unit || '—'}</small></span><span><i className={`id-card-status-dot status-${item.status.toLowerCase()}`}/>{item.has_card === false ? 'ID Card लंबित' : item.status === 'Inactive' && item.member_status === 'expired' ? 'Expired' : item.status}</span><div className="id-card-admin-actions"><label><input type="checkbox" checked={item.public_directory} disabled={item.member_status !== 'approved' || (!item.public_directory && !item.public_directory_consent)} onChange={(event) => void updatePublicProfile(item, event.target.checked, event.target.checked && item.public_photo)}/> नाम सार्वजनिक</label><label><input type="checkbox" checked={item.public_photo} disabled={item.member_status !== 'approved' || !item.public_directory || !item.has_photo || !item.public_photo_consent} onChange={(event) => void updatePublicProfile(item, item.public_directory, event.target.checked)}/> फोटो सार्वजनिक</label><button className="button outline darkoutline" type="button" onClick={() => void generateOrOpenCard(item)}>{item.has_card === false ? 'ID Card Generate करें ↗' : 'देखें / Reissue ↗'}</button></div></div>)}
       {!filtered.length && <p className="emptycms">इस सूची में कोई जारी कार्ड नहीं है।</p>}
     </div>}
     {selected && <div className="id-card-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}><div role="dialog" aria-modal="true" aria-label={`${selected.full_name} का ID Card`}><MembershipIDCard card={selected} canReissue onClose={() => setSelected(null)} onReissued={() => { void load(); void openCard(selected.member_id); }}/></div></div>}

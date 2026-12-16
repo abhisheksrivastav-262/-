@@ -214,4 +214,10 @@
 .unit-inline-toggle-row b{color:var(--navy);font-size:12px}
 .unit-inline-toggle-row small{color:var(--muted);font-size:10px}
 .unit-inline-toggle-actions{display:flex;gap:6px;flex-wrap:wrap}
+.unit-inline-edit-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+.unit-inline-edit-form input{min-width:0;padding:8px 10px;border:1px solid #d9dfe3;background:#fff;font:12px 'Noto Serif Devanagari',serif}
+.unit-inline-edit-form .unit-inline-toggle-actions{grid-column:1/-1;align-items:center}
+.designation-chip-edit{display:inline-flex;align-items:center;gap:6px}
+.designation-chip-edit input{min-width:120px;padding:4px 8px;border:1px solid #d9dfe3;background:#fff;font:12px 'Noto Serif Devanagari',serif}
+@media(max-width:520px){.unit-inline-edit-form{grid-template-columns:1fr}}
 .applicationactions .fieldwide{grid-column:1/-1}

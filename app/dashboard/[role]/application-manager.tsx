@@ -130,6 +130,8 @@ export function ApplicationManager() {
   const [lastApprovedMemberId, setLastApprovedMemberId] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [unitBusyId, setUnitBusyId] = useState('');
+  const [editingUnitId, setEditingUnitId] = useState('');
+  const [unitDraft, setUnitDraft] = useState({ name: '', state: '', district: '', locality: '' });
   const [busy, setBusy] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [featureSchemaReady, setFeatureSchemaReady] = useState(true);
@@ -360,6 +362,50 @@ export function ApplicationManager() {
     }
   }
 
+  function startEditUnit(entry: any) {
+    setEditingUnitId(entry.id);
+    setUnitDraft({
+      name: entry.name || '',
+      state: entry.state || '',
+      district: entry.district || '',
+      locality: entry.locality || '',
+    });
+  }
+
+  async function saveUnitEdit(unitId: string) {
+    if (unitDraft.name.trim().length < 2) {
+      setMessage('इकाई का नाम कम से कम 2 अक्षरों का लिखें।');
+      return;
+    }
+    setUnitBusyId(unitId);
+    setMessage('');
+    try {
+      const response = await fetch('/api/admin/units', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: unitId,
+          name: unitDraft.name.trim(),
+          state: unitDraft.state.trim(),
+          district: unitDraft.district.trim(),
+          locality: unitDraft.locality.trim(),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setMessage(result.error || 'इकाई अपडेट नहीं हुई।');
+        return;
+      }
+      setEditingUnitId('');
+      setMessage('संगठन इकाई का नाम और विवरण अपडेट हो गया।');
+      await load();
+    } catch {
+      setMessage('इकाई अपडेट करने में त्रुटि हुई।');
+    } finally {
+      setUnitBusyId('');
+    }
+  }
+
   function unitMetaLabel(entry: any) {
     const levelLabel = entry.level && ORG_LEVELS[entry.level - 1] ? ORG_LEVELS[entry.level - 1] : '';
     const loc = [entry.locality, entry.district, entry.state].filter(Boolean).join(', ');
@@ -388,14 +434,26 @@ export function ApplicationManager() {
       <summary>संगठन इकाइयाँ — सक्रिय / निष्क्रिय करें ({units.length})</summary>
       <div className="unit-inline-toggle-list">
         {units.map((entry) => <div className="unit-inline-toggle-row" key={entry.id}>
-          <div>
-            <b>{entry.name}</b>
-            <small>{unitMetaLabel(entry)}</small>
-          </div>
-          <div className="unit-inline-toggle-actions">
-            <button type="button" className={`designation-mode-chip${entry.active ? ' active' : ''}`} disabled={unitBusyId === entry.id || entry.active} onClick={() => void toggleUnitActive(entry, true)}>सक्रिय करें</button>
-            <button type="button" className={`designation-mode-chip${!entry.active ? ' active' : ''}`} disabled={unitBusyId === entry.id || !entry.active} onClick={() => void toggleUnitActive(entry, false)}>निष्क्रिय करें</button>
-          </div>
+          {editingUnitId === entry.id ? <div className="unit-inline-edit-form">
+            <input value={unitDraft.name} onChange={(e) => setUnitDraft({ ...unitDraft, name: e.target.value })} placeholder="इकाई का नाम *" maxLength={160}/>
+            <input value={unitDraft.locality} onChange={(e) => setUnitDraft({ ...unitDraft, locality: e.target.value })} placeholder="स्थानीय क्षेत्र" maxLength={120}/>
+            <input value={unitDraft.district} onChange={(e) => setUnitDraft({ ...unitDraft, district: e.target.value })} placeholder="जिला" maxLength={100}/>
+            <input value={unitDraft.state} onChange={(e) => setUnitDraft({ ...unitDraft, state: e.target.value })} placeholder="राज्य" maxLength={80}/>
+            <div className="unit-inline-toggle-actions">
+              <button type="button" className="button gold" disabled={unitBusyId === entry.id} onClick={() => void saveUnitEdit(entry.id)}>सहेजें</button>
+              <button type="button" className="textbutton" onClick={() => setEditingUnitId('')}>रद्द करें</button>
+            </div>
+          </div> : <>
+            <div>
+              <b>{entry.name}</b>
+              <small>{unitMetaLabel(entry)}</small>
+            </div>
+            <div className="unit-inline-toggle-actions">
+              <button type="button" className="designation-mode-chip" onClick={() => startEditUnit(entry)}>संपादित करें</button>
+              <button type="button" className={`designation-mode-chip${entry.active ? ' active' : ''}`} disabled={unitBusyId === entry.id || entry.active} onClick={() => void toggleUnitActive(entry, true)}>सक्रिय करें</button>
+              <button type="button" className={`designation-mode-chip${!entry.active ? ' active' : ''}`} disabled={unitBusyId === entry.id || !entry.active} onClick={() => void toggleUnitActive(entry, false)}>निष्क्रिय करें</button>
+            </div>
+          </>}
         </div>)}
       </div>
     </details>}
@@ -510,7 +568,7 @@ export function ApplicationManager() {
         <small>यह लंबित आवेदन का print/share preview है; official membership ID अंतिम स्वीकृति के बाद जारी होगी।</small>
       </div>
 
-      {application.status !== 'pending' ? <div className="applicationactions">
+      {application.status === 'approved' || application.status === 'rejected' ? <div className="applicationactions">
         <div className="application-approval-hint" role="status">
           {application.status === 'approved'
             ? <>यह आवेदन स्वीकृत हो चुका है।{application.membership_no ? ` सदस्यता संख्या: ${application.membership_no}` : ''}</>
@@ -532,14 +590,26 @@ export function ApplicationManager() {
           onCreated={(created) => setDesignations((current) => mergeDesignationOption(current, created))}
         />
         {selectedUnit && <div className="unit-inline-toggle-row fieldwide">
-          <div>
-            <b>{selectedUnit.name}</b>
-            <small>{unitMetaLabel(selectedUnit)}</small>
-          </div>
-          <div className="unit-inline-toggle-actions">
-            <button type="button" className={`designation-mode-chip${selectedUnit.active ? ' active' : ''}`} disabled={unitBusyId === selectedUnit.id || selectedUnit.active} onClick={() => void toggleUnitActive(selectedUnit, true)}>सक्रिय करें</button>
-            <button type="button" className={`designation-mode-chip${!selectedUnit.active ? ' active' : ''}`} disabled={unitBusyId === selectedUnit.id || !selectedUnit.active} onClick={() => void toggleUnitActive(selectedUnit, false)}>निष्क्रिय करें</button>
-          </div>
+          {editingUnitId === selectedUnit.id ? <div className="unit-inline-edit-form">
+            <input value={unitDraft.name} onChange={(e) => setUnitDraft({ ...unitDraft, name: e.target.value })} placeholder="इकाई का नाम *" maxLength={160}/>
+            <input value={unitDraft.locality} onChange={(e) => setUnitDraft({ ...unitDraft, locality: e.target.value })} placeholder="स्थानीय क्षेत्र" maxLength={120}/>
+            <input value={unitDraft.district} onChange={(e) => setUnitDraft({ ...unitDraft, district: e.target.value })} placeholder="जिला" maxLength={100}/>
+            <input value={unitDraft.state} onChange={(e) => setUnitDraft({ ...unitDraft, state: e.target.value })} placeholder="राज्य" maxLength={80}/>
+            <div className="unit-inline-toggle-actions">
+              <button type="button" className="button gold" disabled={unitBusyId === selectedUnit.id} onClick={() => void saveUnitEdit(selectedUnit.id)}>सहेजें</button>
+              <button type="button" className="textbutton" onClick={() => setEditingUnitId('')}>रद्द करें</button>
+            </div>
+          </div> : <>
+            <div>
+              <b>{selectedUnit.name}</b>
+              <small>{unitMetaLabel(selectedUnit)}</small>
+            </div>
+            <div className="unit-inline-toggle-actions">
+              <button type="button" className="designation-mode-chip" onClick={() => startEditUnit(selectedUnit)}>संपादित करें</button>
+              <button type="button" className={`designation-mode-chip${selectedUnit.active ? ' active' : ''}`} disabled={unitBusyId === selectedUnit.id || selectedUnit.active} onClick={() => void toggleUnitActive(selectedUnit, true)}>सक्रिय करें</button>
+              <button type="button" className={`designation-mode-chip${!selectedUnit.active ? ' active' : ''}`} disabled={unitBusyId === selectedUnit.id || !selectedUnit.active} onClick={() => void toggleUnitActive(selectedUnit, false)}>निष्क्रिय करें</button>
+            </div>
+          </>}
         </div>}
         {(role === 'super_admin' || application.approval_stage === 'pending_admin') && <>
           {(application.approval_stage === 'pending_admin' || role === 'super_admin') && <>
@@ -557,7 +627,7 @@ export function ApplicationManager() {
           <label>अस्वीकृति कारण<input value={reason[application.id] || ''} onChange={(event) => setReason({ ...reason, [application.id]: event.target.value })}/></label>
           <button className="textbutton" disabled={busy === application.id} onClick={() => void act(application, 'reject')}>अस्वीकार करें</button>
         </>}
-        {role === 'super_admin' && ['pending_coordinator', 'pending_manager'].includes(application.approval_stage) && <button className="button outline darkoutline" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>}
+        {['pending_coordinator', 'pending_manager'].includes(application.approval_stage) && <button className="button outline darkoutline" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>}
         <button className="textbutton keep-pending-button" disabled={busy === application.id} onClick={() => void act(application, 'keep_pending')}>लंबित रखें</button>
       </div> : <div className="applicationactions">
         <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>

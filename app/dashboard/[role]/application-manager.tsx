@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DesignationApprovalControl, mergeDesignationOption, type DesignationOption } from '../../designation-approval-control';
-import { ApplicantIDCardPreview } from '../../id-card-view';
 
 const ORG_LEVELS = ['राष्ट्रीय', 'राज्य', 'मंडल', 'जिला', 'तहसील', 'ब्लॉक', 'ग्राम पंचायत', 'नगर पंचायत', 'नगरपालिका परिषद', 'नगर निगम', 'महानगर निगम'];
 
@@ -124,8 +123,6 @@ export function ApplicationManager() {
   const [reason, setReason] = useState<Record<string, string>>({});
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [photoBusy, setPhotoBusy] = useState('');
-  const [cardApplication, setCardApplication] = useState<Application | null>(null);
-  const [cardPhotoUrl, setCardPhotoUrl] = useState('');
   const [message, setMessage] = useState('');
   const [lastApprovedMemberId, setLastApprovedMemberId] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
@@ -179,30 +176,6 @@ export function ApplicationManager() {
     } finally {
       setPhotoBusy('');
     }
-  }
-
-  async function generateApplicantCard(application: Application) {
-    setMessage('');
-    setCardPhotoUrl('');
-    setPhotoBusy(application.id);
-    let photoUrl = '';
-    if (application.has_photo) {
-      try {
-        const response = await fetch(`/api/admin/applications/${application.id}/photo`, { cache: 'no-store' });
-        const result = await response.json();
-        if (response.ok && typeof result.photo_url === 'string') {
-          photoUrl = result.photo_url;
-          setPhotoUrls((current) => ({ ...current, [application.id]: photoUrl }));
-        } else {
-          setMessage(result.error || 'फोटो नहीं खुली; कार्ड फोटो placeholder के साथ खुलेगा।');
-        }
-      } catch {
-        setMessage('फोटो नहीं खुली; कार्ड फोटो placeholder के साथ खुलेगा।');
-      }
-    }
-    setCardPhotoUrl(photoUrl);
-    setCardApplication(application);
-    setPhotoBusy('');
   }
 
   async function replacePhoto(application: Application, file: File | null) {
@@ -561,22 +534,12 @@ export function ApplicationManager() {
         </form>
       </details>
 
-      <div className="application-card-generate-action">
-        <button type="button" className="button outline darkoutline" disabled={photoBusy === application.id} onClick={() => void generateApplicantCard(application)}>
-          {photoBusy === application.id ? 'आवेदन कार्ड तैयार हो रहा है…' : 'आवेदन ID Card बनाएं / PDF डाउनलोड करें'}
-        </button>
-        <small>यह लंबित आवेदन का print/share preview है; official membership ID अंतिम स्वीकृति के बाद जारी होगी।</small>
-      </div>
-
       {application.status === 'approved' || application.status === 'rejected' ? <div className="applicationactions">
         <div className="application-approval-hint" role="status">
           {application.status === 'approved'
             ? <>यह आवेदन स्वीकृत हो चुका है।{application.membership_no ? ` सदस्यता संख्या: ${application.membership_no}` : ''}</>
             : 'यह आवेदन अस्वीकृत किया गया है।'}
         </div>
-        {application.status === 'approved' && <a className="button gold" href={application.member_id ? `/dashboard/${role}/id-cards?member=${encodeURIComponent(application.member_id)}` : `/dashboard/${role}/id-cards`}>
-          Digital ID Card देखें / जारी करें ↗
-        </a>}
       </div> : role === 'admin' || role === 'super_admin' ? <div className="applicationactions">
         <label>सदस्य इकाई<select value={selectedUnitId} onChange={(event) => setUnit({ ...unit, [application.id]: event.target.value })}>
           <option value="">इकाई चुनें</option>
@@ -636,12 +599,5 @@ export function ApplicationManager() {
     </article>;
     })}
     {!visibleItems.length && <p className="emptycms">इस श्रेणी में कोई आवेदन नहीं है।</p>}
-    {cardApplication && <ApplicantIDCardPreview
-      application={cardApplication}
-      photoUrl={cardPhotoUrl}
-      unit={units.find((entry) => entry.id === (unit[cardApplication.id] ?? cardApplication.assigned_unit_id ?? ''))?.name || cardApplication.assigned_unit?.name || ''}
-      designation={designations.find((entry) => entry.id === (designation[cardApplication.id] || ''))?.name || ''}
-      onClose={() => setCardApplication(null)}
-    />}
   </section>;
 }

@@ -370,7 +370,13 @@ export function AdminIDCardManager() {
     setApprovalDesignationId('');
     if (!value) return;
     if (value.startsWith('member:')) {
-      await openCard(value.slice('member:'.length));
+      const memberId = value.slice('member:'.length);
+      const matched = cards.find((card) => card.member_id === memberId);
+      if (matched) {
+        await generateOrOpenCard(matched);
+      } else {
+        await openCard(memberId);
+      }
       return;
     }
 
@@ -553,6 +559,19 @@ export function AdminIDCardManager() {
           </option>)}
         </optgroup>}
       </select>
+      {candidateChoice.startsWith('member:') && (() => {
+        const selectedMember = cards.find((card) => card.member_id === candidateChoice.slice('member:'.length));
+        if (!selectedMember) return null;
+        return <div className="id-card-approval-controls" style={{ gridColumn: '1 / -1' }}>
+          <div>
+            <b>{selectedMember.full_name}</b>
+            <small>{selectedMember.membership_no || 'सदस्यता संख्या उपलब्ध नहीं'} · {selectedMember.designation || 'सदस्य'} · {selectedMember.unit || '—'}</small>
+          </div>
+          <button type="button" className="button gold" onClick={() => void generateOrOpenCard(selectedMember)}>
+            {selectedMember.has_card === false ? 'ID Card Generate करें ↗' : 'ID Card देखें / PDF डाउनलोड करें ↗'}
+          </button>
+        </div>;
+      })()}
       {selectedApplication && <div className="id-card-applicant-preview">
         {applicationPhotoUrl
           ? <img src={applicationPhotoUrl} alt="आवेदनकर्ता की निजी photo" referrerPolicy="no-referrer"/>

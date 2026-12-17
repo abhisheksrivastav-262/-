@@ -7,6 +7,7 @@ import { RepresentativePhotoStrip } from '../../representative-photo-strip';
 import { createClient } from '../../supabase';
 import { representativeImages, type RepresentativeImage } from '../../representative-images';
 import { TimelyJusticeArticle } from '../../timely-justice-content';
+import { BilingualText } from '../../language';
 
 type PageInfo = { eyebrow: string; title: string; intro: string; kind?: string; art?: RepresentativeImage['key'] };
 const pages: Record<string, PageInfo> = {
@@ -60,8 +61,8 @@ function Cards({ items, kind }: { items: any[]; kind: string }) {
   if (!items.length) return <Empty>Admin CMS में अधिकृत जानकारी प्रकाशित होने पर वह यहाँ दिखाई देगी।</Empty>;
   return <div className="feature-grid">{items.map((item:any)=><article className="feature-card" id={kind==='news'?item.slug:undefined} key={item.id}>
     {(item.image_path || item.photo_path || item.file_path) && <div className="editorial-image"><img src={item.image_path || item.photo_path || item.file_path} alt={item.title || item.name || 'समिति अभिलेख'} loading="lazy"/></div>}
-    <div><small>{item.category || item.location || item.fiscal_year || item.issuer || item.designation || (item.starts_at ? new Date(item.starts_at).toLocaleDateString('hi-IN') : '')}</small><h3>{item.title || item.name}</h3>
-      {(item.description || item.body || item.biography) && <p>{item.description || item.body || item.biography}</p>}
+    <div><small><BilingualText hi={item.category || item.location || item.fiscal_year || item.issuer || item.designation || (item.starts_at ? new Date(item.starts_at).toLocaleDateString('hi-IN') : '')} en={item.category_en || item.location_en || item.fiscal_year || item.issuer_en || item.designation_en || item.category || item.location || item.issuer || item.designation || (item.starts_at ? new Date(item.starts_at).toLocaleDateString('en-IN') : '')}/></small><BilingualText as="h3" hi={item.title || item.name || ''} en={item.title_en || item.name || item.title || ''}/>
+      {(item.description || item.description_en || item.body || item.body_en || item.biography || item.biography_en) && <BilingualText as="p" hi={item.description || item.body || item.biography || ''} en={item.description_en || item.body_en || item.biography_en || item.description || item.body || item.biography || ''}/>}
       {kind === 'reports' && item.file_path && <a className="textlink" href={item.file_path} target="_blank" rel="noreferrer">रिपोर्ट खोलें ↗</a>}
       {kind === 'awards' && item.file_path && <a className="textlink" href={item.file_path} target="_blank" rel="noreferrer">दस्तावेज़ खोलें ↗</a>}
       {kind === 'news' && item.slug && <Link className="textlink" href={`/news#${item.slug}`}>विवरण देखें ↗</Link>}
@@ -78,7 +79,7 @@ export default async function ContentPage({ params }: { params: Promise<{ slug: 
   if (slug === 'awards') items = await readPublished('awards');
   if (slug === 'reports') items = await readPublished('annual_audit_reports');
   let albums: any[] = [];
-  if (slug === 'gallery') { const db=createClient(); if(db){try{const {data,error}=await db.from('photo_albums').select('id,title,description,cover_path,gallery_images(id,file_path,caption,sort_order)').eq('published',true).eq('archived',false).order('created_at',{ascending:false});if(!error)albums=data||[];}catch{}} }
+  if (slug === 'gallery') { const db=createClient(); if(db){try{const {data,error}=await db.from('photo_albums').select('id,title,title_en,description,description_en,cover_path,gallery_images(id,file_path,caption,caption_en,sort_order)').eq('published',true).eq('archived',false).order('created_at',{ascending:false});if(!error)albums=data||[];}catch{}} }
   return <>
     <section className={`page-banner${page.art ? ' has-photo' : ''}`}>
       {page.art && <div className="page-banner-visual" aria-hidden="true" style={{backgroundImage:`linear-gradient(90deg,rgba(8,28,45,.92),rgba(8,28,45,.62)),url("${representativeImages[page.art].src}")`}}/>}

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { createClient } from '../supabase';
 import { RepresentativePhotoStrip } from '../representative-photo-strip';
 import { representativeImages } from '../representative-images';
+import { TimelyJusticeArticle } from '../timely-justice-content';
 
 type Row = Record<string, any>;
 const objectives = [
@@ -57,6 +58,8 @@ export default async function Home() {
       </div><div className="hero-side-note"><span>संस्कृति</span><span className="note-rule"/><span>जनसेवा</span></div></div>
       {!hero?.image_url && <div className="hero-caption">प्रतिनिधि छवि · <a href={representativeImages.kumbh.filePage} target="_blank" rel="noreferrer">Balone21 / Wikimedia Commons</a> · <a href={representativeImages.kumbh.licenseUrl} target="_blank" rel="noreferrer">CC BY-SA 4.0</a> · crop और overlay लागू</div>}
     </section>
+
+    <section className="page-content section timely-justice-home"><div className="wrap"><header className="justice-home-heading"><span className="eyebrow dark">नागरिक जागरूकता · समिति का राष्ट्रीय संदेश</span><h2>समयबद्ध न्याय — <i>सशक्त राष्ट्र, सुरक्षित समाज</i></h2><p>न्यायपालिका, शासन और जनता के सामूहिक सहयोग से समयबद्ध न्याय की दिशा में राष्ट्रीय संकल्प।</p></header><TimelyJusticeArticle/></div></section>
 
     <section className="intro-section section"><div className="wrap intro-grid">
       <div className="intro-stamp"><span>ॐ</span><small>सत्यं वद · धर्मं चर</small></div>

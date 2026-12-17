@@ -499,7 +499,7 @@ export function ApplicationManager() {
         <label>संगठन इकाई{role !== 'super_admin' ? ' *' : ''}<select name="assigned_unit_id" required={role !== 'super_admin'} defaultValue=""><option value="">{role === 'super_admin' ? 'केंद्रीय समीक्षा · बाद में इकाई दें' : 'इकाई चुनें'}</option>{units.filter((entry) => entry.active).map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}</select></label>
         <label>व्यवसाय<input name="occupation" maxLength={120}/></label>
         <label>शिक्षा<input name="education" maxLength={120}/></label>
-        <label>संदर्भ देने वाले का नाम<input name="referrer_name" maxLength={120}/></label>
+        <label>आवेदक किसके माध्यम से समिति में आए हैं? (संदर्भ देने वाले का नाम)<input name="referrer_name" maxLength={120} placeholder="पूरा नाम लिखें (वैकल्पिक)"/></label>
         <label>संदर्भ सदस्यता संख्या<input name="referrer_member_no" maxLength={40}/></label>
         <label className="fieldwide">आवेदन का परिचय<textarea name="message" rows={3} maxLength={3000}/></label>
         <label>फोटो (वैकल्पिक, JPG/PNG, अधिकतम 4 MB)<input name="photo" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png"/></label>
@@ -572,7 +572,7 @@ export function ApplicationManager() {
           <label>अतिरिक्त पता<input name="address_line2" defaultValue={application.address_line2 || ''} maxLength={200}/></label>
           <label>तहसील<input name="tehsil" defaultValue={application.tehsil || ''} maxLength={100}/></label>
           <label>ब्लॉक / क्षेत्र<input name="block" defaultValue={application.block || ''} maxLength={100}/></label>
-          <label>संदर्भ देने वाले का नाम<input name="referrer_name" defaultValue={application.referrer_name || ''} maxLength={120}/></label>
+          <label>आवेदक किसके माध्यम से समिति में आए हैं? (संदर्भ देने वाले का नाम)<input name="referrer_name" defaultValue={application.referrer_name || ''} maxLength={120} placeholder="पूरा नाम लिखें (वैकल्पिक)"/></label>
           <label>संदर्भ सदस्यता संख्या<input name="referrer_member_no" defaultValue={application.referrer_member_no || ''} maxLength={40}/></label>
           <label className="fieldwide">आवेदन का परिचय<textarea name="message" defaultValue={application.message || ''} rows={3} maxLength={3000}/></label>
           <label>संगठन इकाई<select name="assigned_unit_id" defaultValue={application.assigned_unit_id || ''}><option value="">आवेदन में इकाई निर्धारित नहीं</option>{units.filter((entry) => entry.active).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>

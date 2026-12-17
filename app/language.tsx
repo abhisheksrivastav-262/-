@@ -191,6 +191,8 @@ const translations: Record<string, string> = Object.fromEntries([
   ['समिति द्वारा निर्धारित हो', 'To be assigned by the Samiti'],
   ['इकाई न चुनने पर आवेदन केंद्रीय समीक्षा के लिए जाएगा।', 'If no unit is selected, the application will go for central review.'],
   ['संदर्भ देने वाले व्यक्ति का नाम', 'Referrer’s name'],
+  ['आवेदक किसके माध्यम से समिति में आए हैं? (संदर्भ देने वाले का नाम)', 'Who referred the applicant to the Samiti? (Referrer’s name)'],
+  ['पूरा नाम लिखें (वैकल्पिक)', 'Enter the full name (optional)'],
   ['संदर्भ देने वाले की सदस्यता संख्या', 'Referrer’s membership number'],
   ['आप समिति से क्यों जुड़ना चाहते हैं?', 'Why would you like to join the Samiti?'],
   ['अपना संक्षिप्त परिचय या उद्देश्य लिखें', 'Briefly describe yourself or your purpose'],

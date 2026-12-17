@@ -170,7 +170,7 @@ export function PublicForm({ kind }: { kind: 'contact' | 'join' }) {
             </select>
             {!units.length && <small>इकाई न चुनने पर आवेदन केंद्रीय समीक्षा के लिए जाएगा।</small>}
           </label>
-          <label>संदर्भ देने वाले व्यक्ति का नाम<input name="referrer_name" maxLength={120}/></label>
+          <label>आवेदक किसके माध्यम से समिति में आए हैं? (संदर्भ देने वाले का नाम)<input name="referrer_name" maxLength={120} placeholder="पूरा नाम लिखें (वैकल्पिक)"/></label>
           <label>संदर्भ देने वाले की सदस्यता संख्या<input name="referrer_member_no" maxLength={40}/></label>
           <label className="fieldwide">आप समिति से क्यों जुड़ना चाहते हैं?<textarea name="message" rows={4} maxLength={3000} placeholder="अपना संक्षिप्त परिचय या उद्देश्य लिखें"/></label>
         </div>

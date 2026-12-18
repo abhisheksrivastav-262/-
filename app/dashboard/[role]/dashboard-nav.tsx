@@ -24,7 +24,10 @@ export function DashboardNav({ role, email }: { role: AppRole; email: string }) 
       { id: 'website-members', label: 'वेबसाइट सदस्य', href: `${base}/website-members`, icon: '🪪' },
       { id: 'organization', label: 'संगठन संरचना', href: `${base}/organization`, icon: '⌘' },
     ] : []),
-    ...(role === 'super_admin' ? [{ id: 'website-content', label: 'वेबसाइट सामग्री', href: `${base}/website-content`, icon: '✎' }] : []),
+    ...(role === 'super_admin' ? [
+      { id: 'website-content', label: 'वेबसाइट सामग्री', href: `${base}/website-content`, icon: '✎' },
+      { id: 'social-media', label: 'सोशल मीडिया / वीडियो', href: `${base}/social-media`, icon: '▶' },
+    ] : []),
   ];
 
   return <aside className="dashboard-sidebar" aria-label="डैशबोर्ड नेविगेशन">

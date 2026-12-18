@@ -8,6 +8,7 @@ import { createClient } from '../../supabase';
 import { representativeImages, type RepresentativeImage } from '../../representative-images';
 import { TimelyJusticeArticle } from '../../timely-justice-content';
 import { BilingualText } from '../../language';
+import { publicMediaUrl } from '../../public-media-url';
 
 type PageInfo = { eyebrow: string; title: string; intro: string; kind?: string; art?: RepresentativeImage['key'] };
 const pages: Record<string, PageInfo> = {
@@ -23,6 +24,7 @@ const pages: Record<string, PageInfo> = {
   leadership: { eyebrow: 'संगठन', title: 'प्रबंधन टीम', intro: 'केवल Admin CMS में प्रकाशित अधिकृत पदाधिकारी यहाँ दिखेंगे।' },
   projects: { eyebrow: 'जनकल्याण', title: 'परियोजनाएँ', intro: 'समिति की प्रकाशित परियोजनाएँ और उनके सत्यापित विवरण।', kind: 'projects', art: 'volunteers' },
   news: { eyebrow: 'समाचार एवं घोषणाएँ', title: 'समाचार और कार्यक्रम', intro: 'समिति द्वारा प्रकाशित समाचार, घोषणाएँ और आगामी कार्यक्रम। कार्यक्रमों का विवरण उपलब्ध होने पर नीचे प्रदर्शित होगा।', kind: 'news', art: 'kumbh' },
+  videos: { eyebrow: 'वीडियो', title: 'YouTube वीडियो', intro: 'समिति द्वारा प्रकाशित वीडियो देखें। वीडियो Admin CMS से सत्यापित YouTube लिंक के साथ जोड़े जाते हैं।', kind: 'videos', art: 'kumbh' },
   notices: { eyebrow: 'सूचनाएँ', title: 'सूचनाएँ और घोषणाएँ', intro: 'समिति द्वारा प्रकाशित आधिकारिक सूचनाएँ और घोषणाएँ।', kind: 'news', art: 'kumbh' },
   events: { eyebrow: 'कार्यक्रम', title: 'कार्यक्रम और आयोजन', intro: 'समिति द्वारा प्रकाशित कार्यक्रम। तारीख और स्थान तभी दिखेंगे जब वे CMS में दिए गए हों।', kind: 'events', art: 'kumbh' },
   gallery: { eyebrow: 'गतिविधियों की झलक', title: 'फोटो गैलरी', intro: 'समिति द्वारा प्रकाशित फोटो एल्बम और गतिविधियों की तस्वीरें देखें।' },
@@ -57,15 +59,27 @@ function DeclaredWorkAreas() {
   ];
   return <><Empty>अभी कोई विशिष्ट परियोजना प्रकाशित नहीं है। नीचे समिति के घोषित कार्यक्षेत्रों का परिचय है; इन्हें पूरी हो चुकी परियोजनाओं या उपलब्धियों के रूप में प्रस्तुत नहीं किया जा रहा।</Empty><section className="page-photo-section"><div className="page-lead"><h2>समिति के <i>घोषित कार्यक्षेत्र</i></h2><p>यह परिचय समिति के मौजूदा उद्देश्य-विवरण पर आधारित है। किसी वास्तविक परियोजना का नाम, स्थान, तारीख और परिणाम अधिकृत जानकारी उपलब्ध होने पर ही जोड़ा जाएगा।</p></div><div className="work-area-grid">{areas.map(area=>{const image=representativeImages[area.image];return <article className="work-area-card" key={area.title}><img src={image.src} alt={image.alt} loading="lazy"/><div><small>घोषित कार्यक्षेत्र · प्रतिनिधि तस्वीर</small><h3>{area.title}</h3><p>{area.body}</p><span><a href={image.filePage} target="_blank" rel="noreferrer">{image.author} / Wikimedia Commons</a> · <a href={image.licenseUrl} target="_blank" rel="noreferrer">{image.license}</a> · प्रदर्शन हेतु crop</span></div></article>;})}</div><div className="work-area-cta"><p>समिति की गतिविधियों या सदस्यता के बारे में पूछताछ करें।</p><Link className="button gold" href="/contact">संपर्क करें <span>↗</span></Link></div></section></>;
 }
+function youtubeVideoId(value: string): string | null {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (host !== 'youtube.com' && host !== 'www.youtube.com' && host !== 'm.youtube.com' && host !== 'youtu.be' && host !== 'www.youtu.be') return null;
+    const id = host.includes('youtu.be') ? url.pathname.split('/').filter(Boolean)[0] : url.searchParams.get('v') || url.pathname.split('/').filter(Boolean).at(-1);
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+  } catch { return null; }
+}
+
 function Cards({ items, kind }: { items: any[]; kind: string }) {
   if (!items.length) return <Empty>Admin CMS में अधिकृत जानकारी प्रकाशित होने पर वह यहाँ दिखाई देगी।</Empty>;
   return <div className="feature-grid">{items.map((item:any)=><article className="feature-card" id={kind==='news'?item.slug:undefined} key={item.id}>
-    {(item.image_path || item.photo_path || item.file_path) && <div className="editorial-image"><img src={item.image_path || item.photo_path || item.file_path} alt={item.title || item.name || 'समिति अभिलेख'} loading="lazy"/></div>}
+    {kind === 'videos' && youtubeVideoId(item.youtube_url) && <div className="youtube-video-embed"><iframe src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId(item.youtube_url)}`} title={item.title || 'समिति का YouTube वीडियो'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/></div>}
+    {(item.image_path || item.photo_path || item.file_path || (kind === 'videos' && item.thumbnail_url)) && <div className="editorial-image"><img src={publicMediaUrl(item.image_path || item.photo_path || item.file_path || item.thumbnail_url)} alt={item.title || item.name || 'समिति अभिलेख'} loading="lazy"/></div>}
     <div><small><BilingualText hi={item.category || item.location || item.fiscal_year || item.issuer || item.designation || (item.starts_at ? new Date(item.starts_at).toLocaleDateString('hi-IN') : '')} en={item.category_en || item.location_en || item.fiscal_year || item.issuer_en || item.designation_en || item.category || item.location || item.issuer || item.designation || (item.starts_at ? new Date(item.starts_at).toLocaleDateString('en-IN') : '')}/></small><BilingualText as="h3" hi={item.title || item.name || ''} en={item.title_en || item.name || item.title || ''}/>
       {(item.description || item.description_en || item.body || item.body_en || item.biography || item.biography_en) && <BilingualText as="p" hi={item.description || item.body || item.biography || ''} en={item.description_en || item.body_en || item.biography_en || item.description || item.body || item.biography || ''}/>}
       {kind === 'reports' && item.file_path && <a className="textlink" href={item.file_path} target="_blank" rel="noreferrer">रिपोर्ट खोलें ↗</a>}
       {kind === 'awards' && item.file_path && <a className="textlink" href={item.file_path} target="_blank" rel="noreferrer">दस्तावेज़ खोलें ↗</a>}
       {kind === 'news' && item.slug && <Link className="textlink" href={`/news#${item.slug}`}>विवरण देखें ↗</Link>}
+      {kind === 'videos' && item.youtube_url && <a className="textlink" href={item.youtube_url} target="_blank" rel="noopener noreferrer">YouTube पर देखें ↗</a>}
     </div></article>)}</div>;
 }
 export default async function ContentPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -74,6 +88,7 @@ export default async function ContentPage({ params }: { params: Promise<{ slug: 
   if (page.kind === 'projects') items = await readPublished('projects');
   if (page.kind === 'news') [items, upcomingEvents] = await Promise.all([readPublished('news', 'published_at'), readUpcomingEvents()]);
   if (page.kind === 'events') items = await readPublished('events', 'starts_at');
+  if (page.kind === 'videos') items = await readPublished('videos');
   if (slug === 'activities' || slug === 'welfare') { const [projects, events] = await Promise.all([readPublished('projects'), readPublished('events','starts_at')]); items = [...projects, ...events]; }
   if (slug === 'leadership') items = await readPublished('management_team','sort_order');
   if (slug === 'awards') items = await readPublished('awards');
@@ -94,7 +109,7 @@ export default async function ContentPage({ params }: { params: Promise<{ slug: 
       {slug === 'gallery' && <><div className="gallery-status">{albums.length ? <GalleryAlbums albums={albums}/> : <Empty>समिति के अपने फोटो एल्बम अभी प्रकाशित नहीं हैं। नीचे की तस्वीरें सांस्कृतिक धरोहर और स्वयंसेवा के प्रतिनिधि उदाहरण हैं; वे समिति के कार्यक्रमों की तस्वीरें नहीं हैं।</Empty>}</div><section className="page-photo-section"><div className="page-lead"><h2>संस्कृति और सेवा के <i>प्रतिनिधि चित्र</i></h2><p>खुले लाइसेंस वाली ये तस्वीरें केवल दृश्य संदर्भ देती हैं। समिति की अपनी गतिविधियों की तस्वीरें अधिकृत फोटो एल्बम में अलग से प्रकाशित होंगी।</p></div><RepresentativePhotoStrip images={['temple','volunteers','ramappa','kumbh']}/></section></>}
       {slug === 'projects' && (items.length ? <Cards items={items} kind="projects"/> : <DeclaredWorkAreas/>)}
       {slug === 'news' && <><div className="updates-columns"><section><div className="eyebrow dark">प्रकाशित समाचार</div>{items.length ? <Cards items={items} kind="news"/> : <Empty>अभी कोई समाचार प्रकाशित नहीं है। नई आधिकारिक जानकारी उपलब्ध होने पर यहीं दिखाई देगी।</Empty>}</section><section><div className="eyebrow dark">आगामी कार्यक्रम</div>{upcomingEvents.length ? <Cards items={upcomingEvents} kind="events"/> : <Empty>अभी किसी आगामी कार्यक्रम की सूचना प्रकाशित नहीं है। कार्यक्रम घोषित होने पर तारीख, स्थान और विवरण यहीं दिखेंगे।</Empty>}</section></div><section className="updates-context"><div className="page-lead"><h2>समिति के <i>घोषित उद्देश्य</i></h2><p>समाचार और कार्यक्रमों के साथ समिति के घोषित कार्यक्षेत्र का परिचय। तस्वीरें केवल प्रतिनिधि उदाहरण हैं, समिति की गतिविधियों का दावा नहीं।</p></div><div className="objective-grid">{objectives.slice(0,3).map((text,i)=><article className="objective-card" key={text}><span>{String(i+1).padStart(2,'0')}</span><p>{text}</p></article>)}</div><RepresentativePhotoStrip images={['kumbh','volunteers','temple']}/></section></>}
-      {['notices','events','activities','welfare','leadership','reports','awards'].includes(slug) && <Cards items={items} kind={page.kind || slug}/>}
+      {['notices','events','activities','welfare','leadership','reports','awards','videos'].includes(slug) && <Cards items={items} kind={page.kind || slug}/>}
       {page.kind === 'join' && <PublicForm kind="join"/>}
       {slug === 'contact' && <PublicForm kind="contact"/>}
       {slug === 'donate' && <div className="support-notice"><b>भुगतान सुविधा सक्रिय नहीं है</b><p>बैंक विवरण या भुगतान निर्देश इस project में verified public configuration के रूप में उपलब्ध नहीं हैं। किसी भुगतान को इस वेबसाइट से न भेजें। सामान्य पूछताछ के लिए संपर्क फ़ॉर्म का उपयोग करें।</p><Link className="button gold" href="/contact">संपर्क करें <span>↗</span></Link></div>}

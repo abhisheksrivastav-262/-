@@ -26,6 +26,7 @@ export default async function DashboardHome({ params }: { params: Promise<{ role
       { href: `/dashboard/${role}/organization`, title: 'संगठन संरचना', description: descriptions.organization, icon: '⌘' },
     ] : []),
     ...(role === 'super_admin' ? [{ href: `/dashboard/${role}/website-content`, title: 'वेबसाइट सामग्री', description: descriptions.website, icon: '✎' }] : []),
+    ...(role === 'super_admin' ? [{ href: `/dashboard/${role}/social-media`, title: 'सोशल मीडिया / वीडियो', description: 'Facebook, Instagram, YouTube लिंक और प्रकाशित वीडियो प्रबंधित करें।', icon: '▶' }] : []),
   ];
 
   return <>

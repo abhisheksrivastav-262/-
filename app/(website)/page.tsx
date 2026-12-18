@@ -4,6 +4,7 @@ import { RepresentativePhotoStrip } from '../representative-photo-strip';
 import { representativeImages } from '../representative-images';
 import { TimelyJusticeArticle } from '../timely-justice-content';
 import { BilingualText } from '../language';
+import { publicMediaUrl } from '../public-media-url';
 
 type Row = Record<string, any>;
 const objectives = [
@@ -30,8 +31,9 @@ async function readUpcomingEvents(limit = 3): Promise<Row[]> {
 }
 
 function ImageCard({ src, alt, label }: { src?: string | null; alt: string; label?: string }) {
+  const imageSrc = publicMediaUrl(src);
   return <div className="editorial-image">
-    {src ? <img src={src} alt={alt} loading="lazy"/> : <div className="image-fallback" aria-label="आधिकारिक तस्वीर उपलब्ध नहीं"><span>॥ ॐ ॥</span><small>आधिकारिक चित्र उपलब्ध होने पर यहाँ प्रकाशित होगा</small></div>}
+    {imageSrc ? <img src={imageSrc} alt={alt} loading="lazy"/> : <div className="image-fallback" aria-label="आधिकारिक तस्वीर उपलब्ध नहीं"><span>॥ ॐ ॥</span><small>आधिकारिक चित्र उपलब्ध होने पर यहाँ प्रकाशित होगा</small></div>}
     {label && <span className="image-label">{label}</span>}
   </div>;
 }
@@ -45,7 +47,7 @@ export default async function Home() {
     read('homepage_slides', 5, 'sort_order'), read('projects'), read('photo_albums'), read('news'), readUpcomingEvents(), read('management_team', 4, 'sort_order'),
   ]);
   const hero = slides[0];
-  const heroImage = hero?.image_url || representativeImages.kumbh.src;
+  const heroImage = publicMediaUrl(hero?.image_url) || representativeImages.kumbh.src;
   const updates = news.slice(0, 3);
   return <>
     <section className="home-hero">

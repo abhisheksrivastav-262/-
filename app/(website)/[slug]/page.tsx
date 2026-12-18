@@ -9,13 +9,16 @@ import { representativeImages, type RepresentativeImage } from '../../representa
 import { TimelyJusticeArticle } from '../../timely-justice-content';
 import { BilingualText } from '../../language';
 import { publicMediaUrl } from '../../public-media-url';
+import { loadPublicOrganizationStructure, OrganizationStructure } from '../../organization-structure';
+
+export const dynamic = 'force-dynamic';
 
 type PageInfo = { eyebrow: string; title: string; intro: string; kind?: string; art?: RepresentativeImage['key'] };
 const pages: Record<string, PageInfo> = {
   about: { eyebrow: 'समिति का परिचय', title: 'हमारे बारे में', intro: 'अखिल भारतीय वैदिक धर्म संरक्षक समिति वेद एवं भारतीय संस्कृति के संरक्षण, सामाजिक जागरूकता और जनकल्याण के उद्देश्यों के साथ कार्य करती है।', art: 'temple' },
   'mission-vision': { eyebrow: 'दृष्टि और ध्येय', title: 'मिशन एवं विजन', intro: 'समिति के प्रकाशित उद्देश्यों में वेद एवं भारतीय संस्कृति का संरक्षण, सामाजिक जागरूकता, जनकल्याण, नागरिक सहायता और सामाजिक सद्भाव को प्रोत्साहित करना शामिल है।', art: 'ramappa' },
   objectives: { eyebrow: 'हमारी दिशा', title: 'समिति के उद्देश्य', intro: 'समिति के उपलब्ध परिचय और वेबसाइट सामग्री में दिए गए उद्देश्यों का संकलन।', art: 'temple' },
-  structure: { eyebrow: 'संगठन', title: 'संगठनात्मक संरचना', intro: 'समिति की संरचना ग्यारह संगठनात्मक स्तरों पर आधारित है। अधिकृत इकाइयाँ और पदाधिकारी उपलब्ध होने पर ही यहाँ प्रदर्शित होंगे।', art: 'volunteers' },
+  structure: { eyebrow: 'संगठन', title: 'संगठनात्मक संरचना', intro: 'ग्यारह स्तरों की सक्रिय संगठन इकाइयाँ और सार्वजनिक रूप से प्रकाशित सदस्य इस पृष्ठ पर अपने स्तर के अनुसार दिखाई देंगे।', art: 'volunteers' },
   welfare: { eyebrow: 'जनकल्याण', title: 'समाज सेवा और कल्याण', intro: 'सामाजिक जागरूकता, नागरिक सहायता और जनकल्याण समिति के घोषित कार्यक्षेत्र हैं। विशिष्ट गतिविधियों की जानकारी Admin CMS में प्रकाशित होने पर दिखाई जाएगी।', art: 'volunteers' },
   'timely-justice': { eyebrow: 'राष्ट्रीय संदेश · नागरिक जागरूकता', title: 'समयबद्ध न्याय', intro: 'सशक्त राष्ट्र, सुरक्षित समाज और जागरूक नागरिक की पहचान। न्यायपालिका, शासन और जनता के सामूहिक सहयोग से समयबद्ध न्याय की दिशा में राष्ट्रीय संकल्प।', art: 'temple' },
   activities: { eyebrow: 'मैदान से जुड़ाव', title: 'समिति की गतिविधियाँ', intro: 'प्रकाशित परियोजनाओं, कार्यक्रमों और समाचारों के माध्यम से समिति की उपलब्ध गतिविधियाँ देखें।', art: 'kumbh' },
@@ -33,7 +36,6 @@ const pages: Record<string, PageInfo> = {
   donate: { eyebrow: 'समर्थन', title: 'सहयोग के बारे में पूछें', intro: 'ऑनलाइन भुगतान सुविधा सक्रिय नहीं है। सत्यापित भुगतान और अनुपालन व्यवस्था उपलब्ध होने तक इस वेबसाइट पर दान स्वीकार नहीं किया जाता।' },
   contact: { eyebrow: 'संपर्क', title: 'समिति से संपर्क करें', intro: 'संदेश भेजें; वह समिति के संपर्क प्रबंधन प्रणाली में दर्ज होगा।' },
 };
-const levels = ['राष्ट्रीय','राज्य','मंडल','जिला','तहसील','ब्लॉक','ग्राम पंचायत','नगर पंचायत','नगरपालिका परिषद','नगर निगम','महानगर निगम'];
 const objectives = ['वेद एवं भारतीय संस्कृति का संरक्षण और अध्ययन','धर्म एवं सामाजिक जागरूकता को प्रोत्साहित करना','जनकल्याण, नागरिक सहायता और सामाजिक सेवा कार्यक्रमों का आयोजन','शिक्षा, सामाजिक सुरक्षा और जनहित के विषयों पर जागरूकता','सामाजिक सद्भाव, शांति और विश्वास को बढ़ावा देना','स्थानीय स्तर पर सेवा कार्यों का समन्वय'];
 export function generateStaticParams() { return Object.keys(pages).map(slug => ({ slug })); }
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -93,6 +95,7 @@ export default async function ContentPage({ params }: { params: Promise<{ slug: 
   if (slug === 'leadership') items = await readPublished('management_team','sort_order');
   if (slug === 'awards') items = await readPublished('awards');
   if (slug === 'reports') items = await readPublished('annual_audit_reports');
+  const organizationStructure = slug === 'structure' ? await loadPublicOrganizationStructure() : null;
   let albums: any[] = [];
   if (slug === 'gallery') { const db=createClient(); if(db){try{const {data,error}=await db.from('photo_albums').select('id,title,title_en,description,description_en,cover_path,gallery_images(id,file_path,caption,caption_en,sort_order)').eq('published',true).eq('archived',false).order('created_at',{ascending:false});if(!error)albums=data||[];}catch{}} }
   return <>
@@ -102,7 +105,7 @@ export default async function ContentPage({ params }: { params: Promise<{ slug: 
     </section>
     <section className="page-content section"><div className="wrap">
       {slug === 'about' && <div className="about-highlights"><article><small>01 · संस्कृति</small><h2>वेद एवं भारतीय संस्कृति</h2><p>समिति के घोषित उद्देश्यों में संरक्षण और अध्ययन शामिल है।</p></article><article><small>02 · जागरूकता</small><h2>सामाजिक जागरूकता</h2><p>धर्म, शिक्षा और जनहित के विषयों पर जागरूकता को प्रोत्साहित करना।</p></article><article><small>03 · जनकल्याण</small><h2>सेवा और सहायता</h2><p>जनकल्याण, नागरिक सहायता और सामाजिक सेवा के प्रयासों का समन्वय।</p></article></div>}
-      {slug === 'structure' && <><div className="page-lead"><h2>ग्यारह स्तरों का <i>संगठनात्मक ढाँचा</i></h2><p>यह सूची project की मौजूदा संगठन संरचना से ली गई है। वास्तविक इकाई/पदाधिकारी अलग से अधिकृत होने पर प्रकाशित होंगे।</p></div><div className="level-grid">{levels.map((level,i)=><article key={level}><small>स्तर {String(i+1).padStart(2,'0')}</small><b>{level}</b></article>)}</div></>}
+      {slug === 'structure' && organizationStructure && <OrganizationStructure structure={organizationStructure}/>}
       {slug === 'objectives' && <><div className="objective-grid inner-objectives">{objectives.map((text,i)=><article className="objective-card" key={text}><span>{String(i+1).padStart(2,'0')}</span><p>{text}</p></article>)}</div><Link className="textlink" href="/mission-vision">मिशन एवं विजन देखें ↗</Link></>}
       {slug === 'mission-vision' && <div className="mission-grid"><article><span className="eyebrow dark">ध्येय</span><h2>संरक्षण और <i>जागरूकता</i></h2><p>वेद एवं भारतीय संस्कृति का संरक्षण और धर्म एवं सामाजिक जागरूकता को प्रोत्साहित करना।</p></article><article><span className="eyebrow dark">दृष्टि</span><h2>जनकल्याण और <i>सामाजिक सद्भाव</i></h2><p>समिति के घोषित उद्देश्यों में नागरिक सहायता, शिक्षा, जनहित और समाज में शांति तथा विश्वास को बढ़ावा देना शामिल है।</p></article></div>}
       {slug === 'timely-justice' && <TimelyJusticeArticle/>}

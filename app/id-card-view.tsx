@@ -101,7 +101,6 @@ export function MembershipIDCard({ card, canReissue = false, onClose, onReissued
             <div className="member-card-number-panel"><p className="member-card-number-label">सदस्यता संख्या / MEMBERSHIP NO.</p><strong className="member-card-number">{card.membership_no}</strong></div>
             <div className="member-card-fields">
               <p><small>पदनाम</small><b>{card.designation || 'सदस्य'}</b></p>
-              <p><small>संगठन इकाई</small><b>{card.unit || '—'}</b></p>
               <p><small>मोबाइल</small><b>{card.mobile || '—'}</b></p>
             </div>
           </div>
@@ -223,10 +222,9 @@ function applicationDate(value: string | null) {
   return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString('hi-IN');
 }
 
-export function ApplicantIDCardPreview({ application, photoUrl, unit, designation, onClose }: {
+export function ApplicantIDCardPreview({ application, photoUrl, designation, onClose }: {
   application: AdminApplicationCandidate;
   photoUrl: string;
-  unit: string;
   designation: string;
   onClose: () => void;
 }) {
@@ -269,7 +267,6 @@ export function ApplicantIDCardPreview({ application, photoUrl, unit, designatio
                 <div className="member-card-fields">
                   <p><small>पिता / माता / गुरु</small><b>{application.parent_name || '—'}</b></p>
                   <p><small>इच्छित पद</small><b>{designation || 'सदस्य'}</b></p>
-                  <p><small>संगठन इकाई</small><b>{unit || 'अंतिम स्वीकृति पर तय होगी'}</b></p>
                   <p><small>जन्म तिथि</small><b>{applicationDate(application.date_of_birth)}</b></p>
                   <p><small>मोबाइल</small><b>{application.mobile}</b></p>
                 </div>
@@ -651,7 +648,6 @@ export function AdminIDCardManager() {
     {applicationPreviewVisible && selectedApplication && <ApplicantIDCardPreview
       application={selectedApplication}
       photoUrl={applicationPhotoUrl}
-      unit={approvalUnits.find((unit) => unit.id === approvalUnitId)?.name || selectedApplication.assigned_unit?.name || ''}
       designation={approvalDesignations.find((designation) => designation.id === approvalDesignationId)?.name || ''}
       onClose={() => setApplicationPreviewVisible(false)}
     />}

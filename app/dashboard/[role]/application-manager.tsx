@@ -199,6 +199,35 @@ export function ApplicationManager() {
     finally { setPhotoBusy(''); }
   }
 
+  async function deleteApplication(application: Application) {
+    if (application.status !== 'pending') return;
+    if (!window.confirm(`क्या आप ${application.full_name} का लंबित आवेदन स्थायी रूप से हटाना चाहते हैं? यह क्रिया वापस नहीं की जा सकती।`)) return;
+
+    setBusy(application.id);
+    setMessage('');
+    try {
+      const response = await fetch(`/api/admin/applications/${application.id}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok) {
+        setMessage(result.error || 'आवेदन हटाया नहीं जा सका।');
+        return;
+      }
+      setItems((current) => current.filter((item) => item.id !== application.id));
+      setPhotoUrls((current) => {
+        const next = { ...current };
+        delete next[application.id];
+        return next;
+      });
+      setMessage(result.photo_removed === false
+        ? 'आवेदन हट गया है। निजी फोटो की सफाई पूरी नहीं हुई; Admin से जाँच कराएँ।'
+        : 'लंबित आवेदन और उसकी निजी फोटो हटा दी गई।');
+    } catch {
+      setMessage('आवेदन हटाया नहीं जा सका। कृपया फिर से प्रयास करें।');
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function act(application: Application, action: 'advance' | 'approve' | 'reject' | 'keep_pending') {
     const id = application.id;
     const approvalUnitId = unit[id] ?? application.member_unit_id ?? application.assigned_unit_id ?? '';
@@ -513,15 +542,18 @@ export function ApplicationManager() {
         <button className="button gold" disabled={busy === 'create'}>{busy === 'create' ? 'दर्ज हो रहा है…' : 'लंबित आवेदन दर्ज करें ↗'}</button>
       </form>
     </details>}
-    {visibleItems.map((application) => {
+    {visibleItems.map((application, index) => {
       const selectedUnitId = unit[application.id] ?? application.member_unit_id ?? application.assigned_unit_id ?? '';
       const selectedDesignationId = designation[application.id] ?? application.member_designation_id ?? '';
       const selectedUnit = units.find((entry) => entry.id === selectedUnitId) || null;
+      // The list is newest-first, so the oldest item at the bottom is #1.
+      // These are display-only serials and naturally compact after deletion.
+      const serialNumber = visibleItems.length - index;
       return <article className="applicationrow application-review-card" key={application.id}>
       <div className="application-record">
         <div className="application-record-heading">
           <div>
-            <small className="application-ref-label">संदर्भ: {application.application_reference}</small>
+            <small className="application-ref-label">क्रमांक {serialNumber} · संदर्भ: {application.application_reference}</small>
             <h3>{application.full_name}</h3>
             <span className="unitbadge">{approvalStageLabel(application.approval_stage)}</span>
           </div>
@@ -674,6 +706,9 @@ export function ApplicationManager() {
         </>}
         {['pending_coordinator', 'pending_manager'].includes(application.approval_stage) && <button className="button outline darkoutline" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>}
         <button className="textbutton keep-pending-button" disabled={busy === application.id} onClick={() => void act(application, 'keep_pending')}>लंबित रखें</button>
+        {application.status === 'pending' && <button type="button" className="textbutton application-delete-button" disabled={busy === application.id} onClick={() => void deleteApplication(application)}>
+          {busy === application.id ? 'कार्य चल रहा है…' : 'लंबित आवेदन हटाएँ'}
+        </button>}
       </div> : <div className="applicationactions">
         <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>
         <button className="textbutton keep-pending-button" disabled={busy === application.id} onClick={() => void act(application, 'keep_pending')}>लंबित रखें</button>

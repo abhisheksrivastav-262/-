@@ -83,6 +83,7 @@
 @media(max-width:760px){.application-section{padding:16px}.membership-grid{grid-template-columns:1fr}.membership-grid .fieldwide{grid-column:auto}.photo-upload-row{grid-template-columns:120px minmax(0,1fr);gap:14px}.photo-preview{width:120px;height:150px}.application-review-card{grid-template-columns:1fr}.application-review-card .applicationactions{position:static}.application-record-heading{grid-template-columns:minmax(0,1fr) 96px}.application-photo,.application-photo-placeholder{width:88px;height:112px}.application-detail-grid{grid-template-columns:1fr 1fr}.application-detail-grid .detail-wide{grid-column:1/-1}}
 @media(max-width:480px){.photo-upload-row{grid-template-columns:1fr}.photo-preview{width:132px;height:164px}.application-detail-grid{grid-template-columns:1fr}.application-detail-grid .detail-wide{grid-column:auto}.submit-application{width:100%}}
 .form .status[role=alert]{background:#fff0ed;color:#8c2f25;border:1px solid #f0c8c0}.photo-view-button{appearance:none;-webkit-appearance:none;font:inherit;cursor:pointer}.photo-view-button:disabled{cursor:wait;opacity:.7}
+.application-delete-button{grid-column:1/-1;justify-self:start;margin-top:4px;padding:9px 12px;border:1px solid #b63b32;color:#9d3029;background:#fff}.application-delete-button:hover{background:#fff2f1}.application-delete-button:disabled{opacity:.6;cursor:wait}
 
 /* Secure membership ID cards */
 .member-card-dashboard,.admin-id-card-manager{padding:clamp(18px,3vw,32px);border:1px solid var(--line);background:#fff;box-shadow:0 14px 34px #10283a08}

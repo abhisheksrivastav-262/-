@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { canReviewStage, getAdminActor } from '../../../../../auth/admin';
+import { canReviewStage, getAdminActor, isUnitInHierarchy } from '../../../../../auth/admin';
 
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PRIVATE_PHOTO_BUCKET = 'membership-application-photos';
@@ -27,10 +27,13 @@ export async function GET(
     .eq('id', applicationId)
     .maybeSingle();
   if (queryError) return NextResponse.json({ error: 'आवेदन फोटो की जाँच नहीं हो सकी।' }, { status: 503 });
-  if (!application || application.status !== 'pending' || !application.photo_path) {
-    return NextResponse.json({ error: 'लंबित आवेदन की फोटो उपलब्ध नहीं है।' }, { status: 404 });
+  if (!application || !application.photo_path || !['pending', 'approved', 'rejected'].includes(application.status)) {
+    return NextResponse.json({ error: 'आवेदन की फोटो उपलब्ध नहीं है।' }, { status: 404 });
   }
-  if (!await canReviewStage(db, actor, application)) {
+  const canViewPhoto = application.status === 'pending'
+    ? await canReviewStage(db, actor, application)
+    : actor.role === 'super_admin' || await isUnitInHierarchy(db, actor, application.assigned_unit_id);
+  if (!canViewPhoto) {
     return NextResponse.json({ error: 'यह फोटो आपके समीक्षा चरण या संगठन क्षेत्र में नहीं है।' }, { status: 403 });
   }
 

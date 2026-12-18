@@ -16,6 +16,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ me
   if (typeof body.public_directory !== 'boolean' || typeof body.public_photo !== 'boolean') {
     return NextResponse.json({ error: 'सदस्य सूची और फोटो की स्थिति स्पष्ट होनी चाहिए।' }, { status: 400 });
   }
+  if (body.consent_attested !== undefined && typeof body.consent_attested !== 'boolean') {
+    return NextResponse.json({ error: 'सहमति की पुष्टि मान्य नहीं है।' }, { status: 400 });
+  }
   if (body.public_photo && !body.public_directory) return NextResponse.json({ error: 'फोटो दिखाने के लिए सदस्य सूची में नाम दिखना आवश्यक है।' }, { status: 400 });
 
   const { data: member, error: queryError } = await db.from('members')
@@ -24,20 +27,43 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ me
   if (queryError) return NextResponse.json({ error: 'सदस्य की सार्वजनिक स्थिति जाँची नहीं जा सकी।' }, { status: 503 });
   if (!member || member.status !== 'approved') return NextResponse.json({ error: 'केवल approved सदस्य का public profile बदला जा सकता है।' }, { status: 404 });
   if (actor.role !== 'super_admin' && !await isUnitInScope(db, actor, member.unit_id)) return NextResponse.json({ error: 'यह सदस्य आपके संगठन क्षेत्र में नहीं है।' }, { status: 403 });
-  if (body.public_directory && member.public_directory_consent !== true) return NextResponse.json({ error: 'सदस्य की सार्वजनिक नाम-सूची सहमति दर्ज नहीं है।' }, { status: 409 });
-  if (body.public_photo && member.public_photo_consent !== true) return NextResponse.json({ error: 'सदस्य की फोटो प्रकाशित करने की अलग सहमति दर्ज नहीं है।' }, { status: 409 });
+  const recordDirectoryConsent = body.public_directory && member.public_directory_consent !== true && body.consent_attested === true;
+  const recordPhotoConsent = body.public_photo && member.public_photo_consent !== true && body.consent_attested === true;
+  if (body.public_directory && member.public_directory_consent !== true && !recordDirectoryConsent) return NextResponse.json({ error: 'सदस्य की स्पष्ट सहमति पहले प्राप्त करें और फिर पुष्टि करके स्थिति बदलें।' }, { status: 409 });
+  if (body.public_photo && member.public_photo_consent !== true && !recordPhotoConsent) return NextResponse.json({ error: 'सदस्य की अलग फोटो-सहमति पहले प्राप्त करें और फिर पुष्टि करके स्थिति बदलें।' }, { status: 409 });
   if (body.public_photo && !member.photo_path) return NextResponse.json({ error: 'इस सदस्य की फोटो उपलब्ध नहीं है।' }, { status: 409 });
 
   const publicPhoto = body.public_directory ? body.public_photo : false;
-  const { error: updateError } = await db.from('members').update({ public_directory: body.public_directory, public_photo: publicPhoto })
+  const directoryConsent = member.public_directory_consent === true || recordDirectoryConsent;
+  const photoConsent = member.public_photo_consent === true || recordPhotoConsent;
+  const { error: updateError } = await db.from('members').update({
+    public_directory_consent: directoryConsent,
+    public_photo_consent: photoConsent,
+    public_directory: body.public_directory,
+    public_photo: publicPhoto,
+  })
     .eq('id', memberId).eq('status', 'approved');
   if (updateError) return NextResponse.json({ error: 'सदस्य सूची की स्थिति अपडेट नहीं हुई। Migration 010 लागू है?' }, { status: 503 });
   const { error: logError } = await db.from('activity_logs').insert({
     actor_id: actor.user.id, target_user_id: null, org_unit_id: member.unit_id,
-    action: body.public_directory ? 'membership.public_profile.enabled' : 'membership.public_profile.disabled',
+    action: recordDirectoryConsent || recordPhotoConsent
+      ? 'membership.public_consent.attested_by_admin'
+      : body.public_directory ? 'membership.public_profile.enabled' : 'membership.public_profile.disabled',
     entity_type: 'members', entity_id: memberId,
-    details: { public_directory: body.public_directory, public_photo: publicPhoto },
+    details: {
+      public_directory: body.public_directory,
+      public_photo: publicPhoto,
+      public_directory_consent_recorded: directoryConsent,
+      public_photo_consent_recorded: photoConsent,
+      admin_confirmed_member_consent: Boolean(recordDirectoryConsent || recordPhotoConsent),
+    },
   });
   if (logError) console.error('Member public profile audit entry failed:', logError.code || 'database_error');
-  return NextResponse.json({ ok: true, public_directory: body.public_directory, public_photo: publicPhoto }, { headers: { 'Cache-Control': 'private, no-store' } });
+  return NextResponse.json({
+    ok: true,
+    public_directory: body.public_directory,
+    public_photo: publicPhoto,
+    public_directory_consent: directoryConsent,
+    public_photo_consent: photoConsent,
+  }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

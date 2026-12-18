@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminActor, isUnitInScope } from '../../../auth/admin';
+import { canReviewStage, getAdminActor, isUnitInScope } from '../../../auth/admin';
 
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -19,7 +19,7 @@ export async function GET() {
       .limit(1000),
     db
       .from('membership_applications')
-      .select('id,full_name,assigned_unit_id,state,district,tehsil,block,status,photo_path,created_at')
+      .select('id,full_name,assigned_unit_id,approval_stage,state,district,tehsil,block,status,photo_path,created_at')
       .eq('status', 'pending')
       .order('created_at', { ascending: false })
       .limit(1000),
@@ -84,6 +84,7 @@ export async function GET() {
       unit_name: unit?.name || null,
       unit_level: unit?.level ?? null,
       has_photo: Boolean(app.photo_path),
+      can_delete: await canReviewStage(db, actor, app),
     });
   }
 

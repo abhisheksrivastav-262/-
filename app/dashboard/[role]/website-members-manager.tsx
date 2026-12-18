@@ -20,6 +20,7 @@ type WebsiteMember = DirectoryFilterableItem & {
 
 type PendingApplicant = DirectoryFilterableItem & {
   has_photo: boolean;
+  can_delete: boolean;
 };
 
 function ApplicantPassportPhoto({ applicant }: { applicant: PendingApplicant }) {
@@ -101,13 +102,17 @@ export function WebsiteMembersManager() {
   }
 
   async function updateVisibility(member: WebsiteMember, publicDirectory: boolean, publicPhoto: boolean) {
+    const needsDirectoryConsent = publicDirectory && !member.public_directory_consent;
+    const needsPhotoConsent = publicPhoto && !member.public_photo_consent;
+    const consentAttested = needsDirectoryConsent || needsPhotoConsent;
+    if (consentAttested && !window.confirm('सदस्य की स्पष्ट अनुमति पहले से प्राप्त होने की पुष्टि करें। पुष्टि करने पर आपकी सहमति-पुष्टि activity log में दर्ज होगी। क्या अनुमति प्राप्त है?')) return;
     setBusyId(member.id);
     setMessage('');
     try {
       const response = await fetch(`/api/admin/members/${member.id}/public-profile`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ public_directory: publicDirectory, public_photo: publicPhoto }),
+        body: JSON.stringify({ public_directory: publicDirectory, public_photo: publicPhoto, consent_attested: consentAttested }),
       });
       const result = await response.json();
       if (!response.ok) {
@@ -115,10 +120,39 @@ export function WebsiteMembersManager() {
         return;
       }
       setMembers((current) => current.map((item) => item.id === member.id
-        ? { ...item, public_directory: result.public_directory, public_photo: result.public_photo }
+        ? {
+            ...item,
+            public_directory: result.public_directory,
+            public_photo: result.public_photo,
+            public_directory_consent: result.public_directory_consent,
+            public_photo_consent: result.public_photo_consent,
+          }
         : item));
+      setMessage(`“${member.full_name}” की सार्वजनिक वेबसाइट स्थिति अपडेट हुई।`);
     } catch {
       setMessage('वेबसाइट स्थिति अपडेट नहीं हुई।');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function deleteApplicant(applicant: PendingApplicant) {
+    if (!window.confirm(`क्या आप ${applicant.full_name} का लंबित आवेदन स्थायी रूप से हटाना चाहते हैं? यह वापस नहीं किया जा सकेगा।`)) return;
+    setBusyId(applicant.id);
+    setMessage('');
+    try {
+      const response = await fetch(`/api/admin/applications/${applicant.id}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok) {
+        setMessage(result.error || 'आवेदन हटाया नहीं जा सका।');
+        return;
+      }
+      setPendingApplicants((current) => current.filter((item) => item.id !== applicant.id));
+      setMessage(result.photo_removed === false
+        ? 'आवेदन हट गया; निजी फोटो की सफाई पूरी नहीं हुई। कृपया तकनीकी सहायता से संपर्क करें।'
+        : 'लंबित आवेदन और उसकी निजी फोटो हटा दी गई।');
+    } catch {
+      setMessage('आवेदन हटाने की पुष्टि नहीं हो सकी। सूची refresh करके स्थिति जाँचें।');
     } finally {
       setBusyId('');
     }
@@ -168,7 +202,7 @@ export function WebsiteMembersManager() {
                     <input
                       type="checkbox"
                       checked={member.public_directory}
-                      disabled={busyId === member.id || (!member.public_directory && !member.public_directory_consent)}
+                      disabled={busyId === member.id}
                       onChange={(event) => void updateVisibility(member, event.target.checked, event.target.checked && member.public_photo)}
                     />
                     वेबसाइट पर दिखाएँ
@@ -177,12 +211,13 @@ export function WebsiteMembersManager() {
                     <input
                       type="checkbox"
                       checked={member.public_photo}
-                      disabled={busyId === member.id || !member.public_directory || !member.has_photo || !member.public_photo_consent}
+                      disabled={busyId === member.id || (!member.public_directory && !member.public_photo)}
                       onChange={(event) => void updateVisibility(member, member.public_directory, event.target.checked)}
                     />
                     फ़ोटो दिखाएँ
                   </label>
                 </div>
+                {(!member.public_directory_consent || !member.public_photo_consent) && <small className="website-member-note">दिखाने पर सहमति पहले से प्राप्त होने की पुष्टि माँगी जाएगी। फोटो के लिए सदस्य सूची consent, अलग फोटो consent और उपलब्ध फोटो जरूरी हैं।</small>}
                 <button
                   type="button"
                   className="textbutton"
@@ -216,6 +251,7 @@ export function WebsiteMembersManager() {
                 <h4>{applicant.full_name}</h4>
                 <p className="website-member-designation">आवेदन लंबित (सदस्य / पदाधिकारी)</p>
                 <small className="website-member-note">अंतिम स्वीकृति के बाद वेबसाइट पर प्रकाशित किया जा सकेगा।</small>
+                {applicant.can_delete && <button type="button" className="textbutton application-delete-button" disabled={busyId === applicant.id} onClick={() => void deleteApplicant(applicant)}>{busyId === applicant.id ? 'हटाया जा रहा है…' : 'आवेदन हटाएँ'}</button>}
               </div>
             </div>
           </article>)}

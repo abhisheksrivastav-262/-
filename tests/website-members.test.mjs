@@ -7,6 +7,11 @@ const publicMembersPage = readFileSync(new URL('../app/(website)/members/page.ts
 const publicDirectory = readFileSync(new URL('../app/(website)/members/public-members-directory.tsx', import.meta.url), 'utf8');
 const websiteMembersApi = readFileSync(new URL('../app/api/admin/website-members/route.ts', import.meta.url), 'utf8');
 const memberPhotoApi = readFileSync(new URL('../app/api/admin/members/[memberId]/photo/route.ts', import.meta.url), 'utf8');
+const publicProfileApi = readFileSync(new URL('../app/api/admin/members/[memberId]/public-profile/route.ts', import.meta.url), 'utf8');
+const websiteMembersManager = readFileSync(new URL('../app/dashboard/[role]/website-members-manager.tsx', import.meta.url), 'utf8');
+const deleteApplicationApi = readFileSync(new URL('../app/api/admin/applications/[applicationId]/route.ts', import.meta.url), 'utf8');
+const deleteApplicationMigration = readFileSync(new URL('../supabase/migrations/202612180013_application_delete_preserves_audit.sql', import.meta.url), 'utf8');
+const homePage = readFileSync(new URL('../app/(website)/page.tsx', import.meta.url), 'utf8');
 
 test('public /members directory renders only serial number, passport-size photo, name, and designation', () => {
   assert.match(publicDirectory, /className="passport-photo"/);
@@ -15,6 +20,9 @@ test('public /members directory renders only serial number, passport-size photo,
   assert.match(publicDirectory, /\{member\.designation_name \|\| 'समिति सदस्य'\}/);
   assert.doesNotMatch(publicDirectory, /member\.state|member\.district|member\.unit_name|member\.block/);
   assert.match(publicMembersPage, /PublicMembersDirectory/);
+  assert.match(publicMembersPage, /\.eq\('public_directory_consent', true\)/);
+  assert.match(publicMembersPage, /\.eq\('public_directory', true\)/);
+  assert.match(publicMembersPage, /public_photo && member\.public_photo_consent && member\.photo_path/);
 });
 
 test('filterDirectoryItems and getDirectoryFilterOptions filter by state, district, block, unit, and designation', () => {
@@ -71,4 +79,34 @@ test('website-members admin API enforces admin/super_admin role and unit scope',
   assert.match(websiteMembersApi, /isUnitInScope\(db, actor, app\.assigned_unit_id\)/);
   assert.match(memberPhotoApi, /\['super_admin', 'admin'\]\.includes\(actor\.role\)/);
   assert.match(memberPhotoApi, /isUnitInScope\(db, actor, member\.unit_id\)/);
+});
+
+test('public-list switches require an explicit consent attestation and save both flags together', () => {
+  assert.match(websiteMembersManager, /window\.confirm\('सदस्य की स्पष्ट अनुमति पहले से प्राप्त होने की पुष्टि/);
+  assert.match(websiteMembersManager, /consent_attested: consentAttested/);
+  assert.match(publicProfileApi, /body\.consent_attested === true/);
+  assert.match(publicProfileApi, /public_directory_consent: directoryConsent/);
+  assert.match(publicProfileApi, /public_photo_consent: photoConsent/);
+  assert.match(publicProfileApi, /admin_confirmed_member_consent/);
+  assert.match(websiteMembersManager, /checked=\{member\.public_directory\}/);
+  assert.match(websiteMembersManager, /checked=\{member\.public_photo\}/);
+});
+
+test('pending application removal is scoped, keeps audit rows through SET NULL, and cleans private application photos', () => {
+  assert.match(websiteMembersApi, /can_delete: await canReviewStage\(db, actor, app\)/);
+  assert.match(websiteMembersManager, /क्या आप \$\{applicant\.full_name\} का लंबित आवेदन स्थायी रूप से हटाना चाहते हैं/);
+  assert.match(websiteMembersManager, /method: 'DELETE'/);
+  assert.match(deleteApplicationApi, /application\.status !== 'pending'/);
+  assert.match(deleteApplicationApi, /canReviewStage\(db, actor, application\)/);
+  assert.match(deleteApplicationApi, /deleteError\?\.code === '23503'/);
+  assert.match(deleteApplicationApi, /Migration 013 लागू करें/);
+  assert.match(deleteApplicationApi, /PRIVATE_PHOTO_BUCKET/);
+  assert.match(deleteApplicationApi, /deletedRows\?\.length !== 1/);
+  assert.match(deleteApplicationMigration, /ON DELETE SET NULL/);
+  assert.doesNotMatch(deleteApplicationMigration, /UPDATE\s+public\.activity_logs/i);
+});
+
+test('provided justice banner is the complete responsive-safe home hero artwork', () => {
+  assert.match(homePage, /'\/images\/timely-justice-banner\.jpg'/);
+  assert.match(homePage, /className="hero-art"/);
 });

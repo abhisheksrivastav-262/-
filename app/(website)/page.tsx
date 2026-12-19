@@ -1,10 +1,14 @@
 import Link from 'next/link';
 import { createClient } from '../supabase';
 import { RepresentativePhotoStrip } from '../representative-photo-strip';
-import { representativeImages } from '../representative-images';
 import { TimelyJusticeArticle } from '../timely-justice-content';
 import { BilingualText } from '../language';
 import { publicMediaUrl } from '../public-media-url';
+import { readSitePageSections, SitePageSections } from '../site-page-sections';
+import { readSiteImageSlots } from '../site-image-slots';
+import { SiteImageSlotGrid } from '../site-image-slot-grid';
+
+export const dynamic = 'force-dynamic';
 
 type Row = Record<string, any>;
 const objectives = [
@@ -20,7 +24,7 @@ async function read(type: string, limit = 3, order = 'created_at'): Promise<Row[
   const db = createClient();
   if (!db) return [];
   try {
-    const { data, error } = await db.from(type).select('*').eq('published', true).eq('archived', false).order(order, { ascending: false }).limit(limit);
+    const { data, error } = await db.from(type).select('*').eq('published', true).eq('archived', false).order(order, { ascending: order === 'sort_order' }).limit(limit);
     return error ? [] : (data || []) as Row[];
   } catch { return []; }
 }
@@ -43,22 +47,23 @@ function SectionHeading({ eyebrow, title, href, action }: { eyebrow: string; tit
 }
 
 export default async function Home() {
-  const [slides, projects, albums, news, events, team] = await Promise.all([
-    read('homepage_slides', 5, 'sort_order'), read('projects'), read('photo_albums'), read('news'), readUpcomingEvents(), read('management_team', 4, 'sort_order'),
+  const [slides, projects, albums, news, events, team, homeSections, homeImages] = await Promise.all([
+    read('homepage_slides', 5, 'sort_order'), read('projects'), read('photo_albums'), read('news'), readUpcomingEvents(), read('management_team', 4, 'sort_order'), readSitePageSections('home'), readSiteImageSlots('home'),
   ]);
   const hero = slides[0];
-  const heroImage = '/images/timely-justice-banner.jpg';
+  const managedHero = homeImages.find((item) => item.slot_key === 'home_hero');
+  const heroImage = publicMediaUrl(hero?.image_url) || publicMediaUrl(managedHero?.image_path) || '/images/timely-justice-banner.jpg';
   const updates = news.slice(0, 3);
   return <>
     <section className="home-hero">
-      <div className="hero-art" role="img" aria-label="समिति का समयबद्ध न्याय और जनजागरण संदेश" style={{ backgroundImage: `url("${heroImage}")` }}/>
-      <div className="hero-copy-band"><div className="wrap home-hero-inner"><div className="hero-copy">
+      {heroImage && <div className="hero-photo" role="img" aria-label={hero?.image_alt || managedHero?.alt_text || 'समिति का समयबद्ध न्याय और जनजागरण संदेश'} style={{ backgroundImage: `linear-gradient(90deg,rgba(8,28,45,.93) 0%,rgba(8,28,45,.76) 48%,rgba(8,28,45,.2) 100%),url("${heroImage.replaceAll('\\','').replaceAll('"','%22')}")` }}/>}
+      <div className="wrap home-hero-inner"><div className="hero-copy">
         <span className="eyebrow">अखिल भारतीय वैदिक धर्म संरक्षक समिति</span>
         {hero?.title ? <BilingualText as="h1" hi={hero.title} en={hero.title_en || hero.title}/> : <h1>परंपरा का सम्मान,<br/><i>समाज के साथ सेवा</i></h1>}
         <p>{hero?.subtitle ? <BilingualText as="span" hi={hero.subtitle} en={hero.subtitle_en || hero.subtitle}/> : 'वेद एवं भारतीय संस्कृति के संरक्षण, सामाजिक जागरूकता और जनकल्याण के उद्देश्य से समर्पित।'}</p>
         <div className="hero-actions"><Link className="button gold" href="/join">सदस्यता के लिए आवेदन <span>↗</span></Link><Link className="button outline" href="/about">समिति का परिचय <span>→</span></Link></div>
         <div className="hero-verse">“सत्यं वद। धर्मं चर। ॐ वेदो खिलो धर्ममूलम्।”</div>
-      </div></div></div>
+      </div><div className="hero-side-note"><span>संस्कृति</span><span className="note-rule"/><span>जनसेवा</span></div></div>
     </section>
 
     <section className="page-content section timely-justice-home"><div className="wrap"><header className="justice-home-heading"><span className="eyebrow dark">नागरिक जागरूकता · समिति का राष्ट्रीय संदेश</span><h2>समयबद्ध न्याय — <i>सशक्त राष्ट्र, सुरक्षित समाज</i></h2><p>न्यायपालिका, शासन और जनता के सामूहिक सहयोग से समयबद्ध न्याय की दिशा में राष्ट्रीय संकल्प।</p></header><TimelyJusticeArticle/></div></section>
@@ -68,6 +73,9 @@ export default async function Home() {
       <div><span className="eyebrow dark">समिति का परिचय</span><h2>परंपरा से प्रेरित,<br/><i>समाज के लिए प्रतिबद्ध</i></h2><p className="lead">अखिल भारतीय वैदिक धर्म संरक्षक समिति वेद एवं भारतीय संस्कृति के संरक्षण, सामाजिक जागरूकता और जनकल्याण के उद्देश्यों के साथ कार्य करती है। समिति के बारे में विस्तृत तथा स्वीकृत जानकारी प्रकाशित होने पर इस परिचय को CMS से अपडेट किया जा सकता है।</p><Link className="textlink" href="/about">हमारे बारे में पढ़ें <span>↗</span></Link></div>
     </div></section>
 
+    <SitePageSections sections={homeSections} page="home"/>
+    <div className="wrap"><SiteImageSlotGrid slots={homeImages} page="home"/></div>
+
     <section className="section objectives-section"><div className="wrap"><SectionHeading eyebrow="हमारी दिशा" title={<>उद्देश्य और <i>प्रतिबद्धताएँ</i></>} href="/objectives" action="सभी उद्देश्य"/><div className="objective-grid">{objectives.map(([text, number])=><article className="objective-card" key={number}><span>{number}</span><p>{text}</p><b>↗</b></article>)}</div></div></section>
 
     <section className="section organization-band"><div className="wrap organization-grid"><div><span className="eyebrow">संगठनात्मक व्यवस्था</span><h2>स्थानीय जुड़ाव से<br/><i>व्यापक समन्वय तक</i></h2><p>समिति की संगठनात्मक संरचना में ग्यारह स्तर हैं। अधिकृत इकाइयों और पदाधिकारियों का विवरण उपलब्ध होने पर ही प्रकाशित किया जाएगा।</p><Link className="button outline" href="/structure">संरचना देखें <span>↗</span></Link></div><div className="level-visual"><div className="level-ring"><span>११</span><small>संगठनात्मक स्तर</small></div><p>राष्ट्रीय · राज्य · मंडल · जिला · तहसील · ब्लॉक · ग्राम एवं नगर इकाइयाँ</p></div></div></section>
@@ -76,7 +84,7 @@ export default async function Home() {
 
     <section className="section visual-section"><div className="wrap"><SectionHeading eyebrow="भारत की संस्कृति और सेवा" title={<>प्रतिनिधि <i>दृश्य</i></>} /><p className="visual-intro">नीचे दी गई Wikimedia Commons तस्वीरें सांस्कृतिक धरोहर और स्वयंसेवा के उदाहरण हैं; ये समिति के अपने कार्यक्रमों की तस्वीरें नहीं हैं।</p><RepresentativePhotoStrip/></div></section>
 
-      {projects.length > 0 && <section className="section tinted"><div className="wrap"><SectionHeading eyebrow="जनकल्याण" title={<>प्रकाशित <i>परियोजनाएँ</i></>} href="/projects" action="सभी परियोजनाएँ"/><div className="feature-grid">{projects.slice(0,3).map((item:Row)=><Link className="feature-card" href="/projects" key={item.id}><ImageCard src={item.image_path} alt={item.title}/><div><small><BilingualText hi={item.category || item.location || 'समिति परियोजना'} en={item.category_en || item.location_en || item.category || item.location || 'Samiti project'}/></small><BilingualText as="h3" hi={item.title} en={item.title_en || item.title}/><BilingualText as="p" hi={item.description || ''} en={item.description_en || item.description || ''}/></div></Link>)}</div></div></section>}
+      {projects.length > 0 && <section className="section tinted"><div className="wrap"><SectionHeading eyebrow="जनकल्याण" title={<>प्रकाशित <i>परियोजनाएँ</i></>} href="/projects" action="सभी परियोजनाएँ"/><div className="feature-grid">{projects.slice(0,3).map((item:Row)=><Link className="feature-card" href="/projects" key={item.id}><ImageCard src={item.image_path} alt={item.image_alt || item.title}/><div><small><BilingualText hi={item.category || item.location || 'समिति परियोजना'} en={item.category_en || item.location_en || item.category || item.location || 'Samiti project'}/></small><BilingualText as="h3" hi={item.title} en={item.title_en || item.title}/><BilingualText as="p" hi={item.description || ''} en={item.description_en || item.description || ''}/></div></Link>)}</div></div></section>}
 
     {team.length > 0 && <section className="section"><div className="wrap"><SectionHeading eyebrow="समिति नेतृत्व" title={<>प्रबंधन <i>टीम</i></>} href="/leadership" action="पूरी टीम"/><div className="team-grid">{team.map((person:Row)=><article className="team-card" key={person.id}><ImageCard src={person.photo_path} alt={person.name}/><div><h3>{person.name}</h3><BilingualText hi={person.designation} en={person.designation_en || person.designation}/>{person.biography && <BilingualText as="p" hi={person.biography} en={person.biography_en || person.biography}/>}</div></article>)}</div></div></section>}
 

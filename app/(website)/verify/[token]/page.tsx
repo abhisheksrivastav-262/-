@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { getPublicMembershipVerification } from '../../../id-card-server';
+import { readSiteImageSlot } from '../../../site-image-slots';
+import { publicMediaUrl } from '../../../public-media-url';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -17,7 +19,7 @@ const statusLabels = {
 
 export default async function VerifyMembershipCard({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const result = await getPublicMembershipVerification(token);
+  const [result, logo] = await Promise.all([getPublicMembershipVerification(token), readSiteImageSlot('verification_logo')]);
   if (!result.available) {
     return <main className="verification-page"><section className="verification-panel"><span className="seal">ॐ</span><p className="eyebrow dark">सदस्यता सत्यापन</p><h1>सत्यापन सेवा अस्थायी रूप से उपलब्ध नहीं</h1><p>कृपया कुछ समय बाद दोबारा प्रयास करें।</p></section></main>;
   }
@@ -27,7 +29,7 @@ export default async function VerifyMembershipCard({ params }: { params: Promise
 
   const { member } = result;
   return <main className="verification-page"><section className="verification-panel">
-    <header className="verification-brand"><img src="/icon.svg" alt="समिति का आधिकारिक चिह्न"/><div><b>अखिल भारतीय वैदिक</b><strong>धर्म संरक्षक समिति</strong><small>सत्यं वद। धर्मं चर।</small></div></header>
+    <header className="verification-brand">{logo && <img src={publicMediaUrl(logo.image_path) || ''} alt={logo.alt_text || 'समिति का आधिकारिक चिह्न'}/>}<div><b>अखिल भारतीय वैदिक</b><strong>धर्म संरक्षक समिति</strong><small>सत्यं वद। धर्मं चर।</small></div></header>
     <div className={`verification-status status-${member.status.toLowerCase()}`}><span aria-hidden="true">●</span>{statusLabels[member.status]} · {member.status}</div>
     <h1>सदस्यता सत्यापन</h1>
     {member.photo_url && <img className="verification-member-photo" src={member.photo_url} alt="सार्वजनिक सदस्य फोटो" referrerPolicy="no-referrer"/>}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { SECURE_ADMIN_DELETIONS_ENABLED } from '../../api/admin/content/permanent-delete-config.mjs';
 import { DesignationApprovalControl, mergeDesignationOption, type DesignationOption } from '../../designation-approval-control';
 import { DirectoryFilterBar } from '../../directory-filter-bar';
 import {
@@ -137,6 +138,7 @@ export function WebsiteMembersManager() {
   }
 
   async function deleteApplicant(applicant: PendingApplicant) {
+    if (!SECURE_ADMIN_DELETIONS_ENABLED) { setMessage('लंबित आवेदन का स्थायी deletion अस्थायी रूप से बंद है। आवेदन सुरक्षित रखा गया।'); return; }
     if (!window.confirm(`क्या आप ${applicant.full_name} का लंबित आवेदन स्थायी रूप से हटाना चाहते हैं? यह वापस नहीं किया जा सकेगा।`)) return;
     setBusyId(applicant.id);
     setMessage('');
@@ -251,7 +253,7 @@ export function WebsiteMembersManager() {
                 <h4>{applicant.full_name}</h4>
                 <p className="website-member-designation">आवेदन लंबित (सदस्य / पदाधिकारी)</p>
                 <small className="website-member-note">अंतिम स्वीकृति के बाद वेबसाइट पर प्रकाशित किया जा सकेगा।</small>
-                {applicant.can_delete && <button type="button" className="textbutton application-delete-button" disabled={busyId === applicant.id} onClick={() => void deleteApplicant(applicant)}>{busyId === applicant.id ? 'हटाया जा रहा है…' : 'आवेदन हटाएँ'}</button>}
+                {applicant.can_delete && <button type="button" className="textbutton application-delete-button" disabled={!SECURE_ADMIN_DELETIONS_ENABLED || busyId === applicant.id} onClick={() => void deleteApplicant(applicant)}>{!SECURE_ADMIN_DELETIONS_ENABLED ? 'आवेदन हटाना बंद है' : busyId === applicant.id ? 'हटाया जा रहा है…' : 'आवेदन हटाएँ'}</button>}
               </div>
             </div>
           </article>)}

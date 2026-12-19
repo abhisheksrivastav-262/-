@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { DesignationApprovalControl, mergeDesignationOption, type DesignationOption } from '../../designation-approval-control';
+import { SECURE_ADMIN_DELETIONS_ENABLED } from '../../api/admin/content/permanent-delete-config.mjs';
 
 const ORG_LEVELS = ['राष्ट्रीय', 'राज्य', 'मंडल', 'जिला', 'तहसील', 'ब्लॉक', 'ग्राम पंचायत', 'नगर पंचायत', 'नगरपालिका परिषद', 'नगर निगम', 'महानगर निगम'];
 
@@ -200,6 +201,7 @@ export function ApplicationManager() {
   }
 
   async function deleteApplication(application: Application) {
+    if (!SECURE_ADMIN_DELETIONS_ENABLED) { setMessage('लंबित आवेदन का स्थायी deletion अस्थायी रूप से बंद है। आवेदन सुरक्षित रखा गया।'); return; }
     if (application.status !== 'pending') return;
     if (!window.confirm(`क्या आप ${application.full_name} का लंबित आवेदन स्थायी रूप से हटाना चाहते हैं? यह क्रिया वापस नहीं की जा सकती।`)) return;
 
@@ -706,8 +708,8 @@ export function ApplicationManager() {
         </>}
         {['pending_coordinator', 'pending_manager'].includes(application.approval_stage) && <button className="button outline darkoutline" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>}
         <button className="textbutton keep-pending-button" disabled={busy === application.id} onClick={() => void act(application, 'keep_pending')}>लंबित रखें</button>
-        {application.status === 'pending' && <button type="button" className="textbutton application-delete-button" disabled={busy === application.id} onClick={() => void deleteApplication(application)}>
-          {busy === application.id ? 'कार्य चल रहा है…' : 'लंबित आवेदन हटाएँ'}
+        {application.status === 'pending' && <button type="button" className="textbutton application-delete-button" disabled={!SECURE_ADMIN_DELETIONS_ENABLED || busy === application.id} onClick={() => void deleteApplication(application)}>
+          {!SECURE_ADMIN_DELETIONS_ENABLED ? 'आवेदन हटाना बंद है' : busy === application.id ? 'कार्य चल रहा है…' : 'लंबित आवेदन हटाएँ'}
         </button>}
       </div> : <div className="applicationactions">
         <button className="button gold" disabled={busy === application.id} onClick={() => void act(application, 'advance')}>समीक्षा स्वीकार कर अगले चरण को भेजें ↗</button>

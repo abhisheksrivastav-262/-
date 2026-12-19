@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { createServiceClient } from '../../auth/admin';
 import { PublicMembersDirectory, type PublicDirectoryMember } from './public-members-directory';
+import { readSiteImageSlots } from '../../site-image-slots';
+import { SiteImageSlotGrid } from '../../site-image-slot-grid';
+import { publicMediaUrl } from '../../public-media-url';
 
 export const metadata: Metadata = { title: 'सदस्य सूची | अखिल भारतीय वैदिक धर्म संरक्षक समिति' };
 export const dynamic = 'force-dynamic';
@@ -71,11 +74,16 @@ async function loadMembers(): Promise<PublicDirectoryMember[]> {
 }
 
 export default async function MembersPage() {
-  const members = await loadMembers();
+  const [members, imageSlots] = await Promise.all([loadMembers(), readSiteImageSlots('members')]);
+  const banner = imageSlots.find((slot) => slot.slot_key === 'banner_members');
 
   return <>
-    <section className="simplehero"><div className="wrap"><div className="eyebrow">समिति से जुड़ा परिचय</div><h1>स्वीकृत सदस्य सूची</h1><p>यहाँ केवल अंतिम रूप से स्वीकृत सदस्यों का क्रमांक, पासपोर्ट साइज फ़ोटो, नाम और पदनाम दिखाया जाता है। ऊपर से राज्य, जिला, ब्लॉक/तहसील, मंडल या पदनाम चुनकर सूची देख सकते हैं।</p></div></section>
+    <section className={`page-banner${banner ? ' has-photo' : ''}`}>
+      {banner && <div className="page-banner-visual" aria-hidden="true" style={{backgroundImage:`linear-gradient(90deg,rgba(8,28,45,.92),rgba(8,28,45,.62)),url("${(publicMediaUrl(banner.image_path) || '').replaceAll('\\','').replaceAll('"','%22')}")`}}/>}
+      <div className="wrap"><div className="eyebrow">समिति से जुड़ा परिचय</div><h1>स्वीकृत सदस्य सूची</h1><p>यहाँ केवल अंतिम रूप से स्वीकृत सदस्यों का क्रमांक, पासपोर्ट साइज फ़ोटो, नाम और पदनाम दिखाया जाता है। ऊपर से राज्य, जिला, ब्लॉक/तहसील, मंडल या पदनाम चुनकर सूची देख सकते हैं।</p></div>
+    </section>
     <section className="simplecontent"><div className="wrap">
+      <SiteImageSlotGrid slots={imageSlots} page="members"/>
       {members.length
         ? <PublicMembersDirectory members={members}/>
         : <div className="empty-feature"><span>॥</span><div><h3>सदस्य सूची उपलब्ध नहीं है</h3><p>स्वीकृत सदस्य रिकॉर्ड उपलब्ध होने पर सूची यहाँ दिखाई देगी।</p></div></div>}

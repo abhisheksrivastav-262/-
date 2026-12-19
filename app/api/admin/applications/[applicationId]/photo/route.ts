@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canReviewStage, getAdminActor, isUnitInHierarchy } from '../../../../../auth/admin';
+import { SECURE_ADMIN_DELETIONS_ENABLED } from '../../../content/permanent-delete-config.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PRIVATE_PHOTO_BUCKET = 'membership-application-photos';
@@ -90,14 +91,14 @@ export async function PUT(
     await db.storage.from(PRIVATE_PHOTO_BUCKET).remove([path]);
     return NextResponse.json({ error: 'फोटो अपडेट नहीं हुई; आवेदन की स्थिति फिर से जाँचें।' }, { status: 409 });
   }
-  if (application.photo_path) {
+  if (application.photo_path && SECURE_ADMIN_DELETIONS_ENABLED) {
     const { error: cleanupError } = await db.storage.from(PRIVATE_PHOTO_BUCKET).remove([application.photo_path]);
     if (cleanupError) console.error('Replaced private membership photo cleanup failed:', cleanupError.name || 'storage_error');
   }
   const { error: logError } = await db.from('activity_logs').insert({
     actor_id: actor.user.id, target_application_id: applicationId, org_unit_id: application.assigned_unit_id,
     action: 'membership.application.photo_replaced', entity_type: 'membership_applications', entity_id: applicationId,
-    details: { previous_photo_removed: Boolean(application.photo_path), public_photo_consent_reset: true },
+    details: { previous_photo_removed: Boolean(application.photo_path) && SECURE_ADMIN_DELETIONS_ENABLED, public_photo_consent_reset: true },
   });
   if (logError) console.error('Application photo edit audit entry failed:', logError.code || 'database_error');
   return NextResponse.json({ ok: true, public_photo_consent: false }, { headers: { 'Cache-Control': 'no-store' } });

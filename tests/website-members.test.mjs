@@ -106,7 +106,12 @@ test('pending application removal is scoped, keeps audit rows through SET NULL, 
   assert.doesNotMatch(deleteApplicationMigration, /UPDATE\s+public\.activity_logs/i);
 });
 
-test('provided justice banner is the complete responsive-safe home hero artwork', () => {
-  assert.match(homePage, /'\/images\/timely-justice-banner\.jpg'/);
-  assert.match(homePage, /className="hero-art"/);
+test('provided justice banner is seeded as the managed, responsive-safe home hero artwork', () => {
+  const imageMigration = readFileSync(new URL('../supabase/migrations/202612180017_complete_public_image_management.sql', import.meta.url), 'utf8');
+  assert.match(homePage, /readSiteImageSlots\('home'\)/);
+  assert.match(homePage, /slot_key === 'home_hero'/);
+  assert.match(imageMigration, /\('home_hero'.*?'\/images\/timely-justice-banner\.jpg'/s);
+  assert.match(homePage, /className="hero-photo"/);
+  assert.match(homePage, /linear-gradient\(90deg,rgba\(8,28,45/);
+  assert.doesNotMatch(homePage, /hero-copy-band/);
 });

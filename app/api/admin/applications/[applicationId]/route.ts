@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { canReviewStage, getAdminActor } from '../../../../auth/admin';
+import { adminDeletionDisabledMessage, SECURE_ADMIN_DELETIONS_ENABLED } from '../../content/permanent-delete-config.mjs';
 
 export const runtime = 'nodejs';
 
@@ -13,6 +14,7 @@ export async function DELETE(
 ) {
   const { actor, db, error } = await getAdminActor();
   if (!actor || !db) return NextResponse.json({ error: error || 'सक्रिय Admin सत्र आवश्यक है।' }, { status: 403 });
+  if (!SECURE_ADMIN_DELETIONS_ENABLED) return NextResponse.json({ error: adminDeletionDisabledMessage }, { status: 410 });
 
   const { applicationId } = await params;
   if (!UUID_PATTERN.test(applicationId)) return NextResponse.json({ error: 'आवेदन संदर्भ मान्य नहीं है।' }, { status: 400 });

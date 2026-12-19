@@ -25,6 +25,7 @@ export function DashboardNav({ role, email }: { role: AppRole; email: string }) 
       { id: 'organization', label: 'संगठन संरचना', href: `${base}/organization`, icon: '⌘' },
     ] : []),
     ...(role === 'super_admin' ? [
+      { id: 'images', label: 'Website Images', href: `${base}/images`, icon: '▧' },
       { id: 'website-content', label: 'वेबसाइट सामग्री', href: `${base}/website-content`, icon: '✎' },
       { id: 'social-media', label: 'सोशल मीडिया / वीडियो', href: `${base}/social-media`, icon: '▶' },
     ] : []),

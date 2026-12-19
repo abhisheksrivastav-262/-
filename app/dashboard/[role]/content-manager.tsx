@@ -141,8 +141,8 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
     const value = element instanceof HTMLInputElement && element.type === 'checkbox' ? element.checked : element.value;
     setValues((previous) => ({ ...previous, [element.name]: value }));
     if (kind === 'site_image_slots' && element.name === 'page_slug' && typeof value === 'string') {
-      const section = value === 'shared' ? 'header' : value === 'verify' ? 'brand' : value === 'home' ? 'hero' : 'banner';
-      const slotKey = value === 'shared' ? 'header_logo' : value === 'verify' ? 'verification_logo' : value === 'home' ? 'home_hero' : `banner_${value.replaceAll('-', '_')}`;
+      const section = value === 'shared' ? 'header' : value === 'verify' ? 'brand' : value === 'home' ? 'hero' : value === 'gallery' ? 'content' : 'banner';
+      const slotKey = value === 'shared' ? 'header_logo' : value === 'verify' ? 'verification_logo' : value === 'home' ? 'home_hero' : value === 'gallery' ? `gallery_image_${crypto.randomUUID().replaceAll('-', '')}` : `banner_${value.replaceAll('-', '_')}`;
       setValues((previous) => ({ ...previous, page_slug: value, section_key: section, slot_key: slotKey }));
     }
     if (element.name === uploadTargets[kind]) setClearImage(false);
@@ -307,7 +307,7 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
       const date = item.created_at ? new Date(item.created_at).toLocaleDateString('hi-IN') : '';
       return <article className="cmsitem" key={item.id}>
         {src ? <img src={publicMediaUrl(src)} alt={`${title} की तस्वीर`}/> : <span className="cmsitem-no-image">तस्वीर नहीं</span>}
-        <div className="cmsitem-copy"><b>{title}</b><small>{item.page_slug ? (item.page_slug === 'home' ? 'मुखपृष्ठ' : 'हमारे बारे में') : item.location || item.category || item.fiscal_year || ''} · {date} · {item.archived ? 'आर्काइव' : item.published === false ? 'ड्राफ्ट' : item.published === true ? 'प्रकाशित' : 'एल्बम की स्थिति से नियंत्रित'}</small>
+        <div className="cmsitem-copy"><b>{title}</b><small>{item.page_slug ? ({ shared: 'साझा', home: 'मुखपृष्ठ', about: 'हमारे बारे में', gallery: 'फोटो गैलरी', 'mission-vision': 'मिशन एवं विजन', objectives: 'उद्देश्य', structure: 'संगठन संरचना', welfare: 'समाज सेवा', 'timely-justice': 'समयबद्ध न्याय', activities: 'गतिविधियाँ', membership: 'सदस्यता', join: 'सदस्यता आवेदन', leadership: 'प्रबंधन टीम', projects: 'परियोजनाएँ', news: 'समाचार', videos: 'वीडियो', notices: 'सूचनाएँ', events: 'कार्यक्रम', reports: 'रिपोर्ट', awards: 'सम्मान', donate: 'सहयोग', contact: 'संपर्क', members: 'सदस्य सूची', verify: 'सत्यापन' } as Record<string, string>)[item.page_slug] || item.page_slug : item.location || item.category || item.fiscal_year || ''} · {date} · {item.archived ? 'आर्काइव' : item.published === false ? 'ड्राफ्ट' : item.published === true ? 'प्रकाशित' : 'एल्बम की स्थिति से नियंत्रित'}</small>
           <details><summary>पूरा विवरण देखें</summary><p>{item.body || item.description || item.biography || item.caption || item.youtube_url || item.file_path || 'अतिरिक्त विवरण नहीं।'}</p>{item.title_en && <p>English: {item.title_en}</p>}{item.body_en && <p>{item.body_en}</p>}</details>
         </div>
         <div className="cmsitem-actions"><button type="button" className="textbutton" onClick={() => edit(item)}>Edit</button>

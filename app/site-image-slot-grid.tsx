@@ -3,7 +3,7 @@ import { publicMediaUrl } from './public-media-url';
 import type { SiteImageSlot } from './site-image-slots';
 
 export function SiteImageSlotGrid({ slots, page }: { slots: SiteImageSlot[]; page: string }) {
-  const content = slots.filter((item) => item.section_key === 'content');
+  const content = slots.filter((item) => item.page_slug === page && item.section_key === 'content');
   if (!content.length) return null;
   return <section className={`site-managed-images site-managed-images-${page}`} aria-label="समिति द्वारा प्रकाशित चित्र">
     <div className="site-managed-images-grid">{content.map((item) => <figure key={item.slot_key}>

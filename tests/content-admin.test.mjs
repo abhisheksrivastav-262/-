@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeContentValues } from '../app/api/admin/content/content-normalize.mjs';
 import { describeContentDatabaseError } from '../app/api/admin/content/diagnostics.mjs';
+import { missingOptionalImageColumn, retryWithoutMissingImageAlt } from '../app/api/admin/content/legacy-image-columns.mjs';
 
 test('optional blank HTML date fields become SQL NULL instead of invalid empty timestamps', () => {
   const values = normalizeContentValues('events', { title: 'सभा', starts_at: '', ends_at: '' }, ['title', 'starts_at', 'ends_at']);
@@ -41,4 +42,49 @@ test('PostgREST missing-column errors are classified without exposing raw messag
   assert.equal(diagnostic.code, 'PGRST204');
   assert.match(diagnostic.reason, /schema cache/i);
   assert.doesNotMatch(JSON.stringify(diagnostic), /private-value/);
+});
+
+test('legacy schema retries album image save without only the reported optional alt column', async () => {
+  const submitted = [];
+  const result = await retryWithoutMissingImageAlt(async (values) => {
+    submitted.push({ ...values });
+    if (values.image_alt !== undefined) return { data: null, error: { code: 'PGRST204', message: "Could not find the 'image_alt' column of 'photo_albums' in the schema cache" } };
+    return { data: { id: 'saved-album' }, error: null };
+  }, 'photo_albums', { title: 'सेवा कार्यक्रम', cover_path: 'gallery/cover.jpg', image_alt: 'कार्यक्रम का चित्र' });
+
+  assert.equal(result.data.id, 'saved-album');
+  assert.equal(result.error, null);
+  assert.deepEqual(result.skippedColumns, ['image_alt']);
+  assert.equal(submitted.length, 2);
+  assert.equal(submitted[1].title, 'सेवा कार्यक्रम');
+  assert.equal(submitted[1].cover_path, 'gallery/cover.jpg');
+  assert.equal('image_alt' in submitted[1], false);
+});
+
+test('legacy schema retry removes multiple known image-alt fields but never hides unrelated missing columns', async () => {
+  const submitted = [];
+  const result = await retryWithoutMissingImageAlt(async (values) => {
+    submitted.push({ ...values });
+    const missing = values.image_alt !== undefined ? 'image_alt' : 'image_alt_en';
+    if (values[missing] !== undefined) return { data: null, error: { code: 'PGRST204', message: `Could not find the '${missing}' column of 'photo_albums' in the schema cache` } };
+    return { data: { id: 'updated-album' }, error: null };
+  }, 'photo_albums', { title: 'कार्यक्रम', cover_path: 'gallery/cover.jpg', image_alt: 'चित्र', image_alt_en: 'Photo' });
+  assert.equal(result.data.id, 'updated-album');
+  assert.deepEqual(result.skippedColumns, ['image_alt', 'image_alt_en']);
+  assert.equal(submitted[2].cover_path, 'gallery/cover.jpg');
+
+  const unrelated = { code: 'PGRST204', message: "Could not find the 'cover_path' column of 'photo_albums' in the schema cache" };
+  assert.equal(missingOptionalImageColumn(unrelated, 'photo_albums'), null);
+  let attempts = 0;
+  const failed = await retryWithoutMissingImageAlt(async () => { attempts += 1; return { data: null, error: unrelated }; }, 'photo_albums', { cover_path: 'gallery/cover.jpg' });
+  assert.equal(attempts, 1);
+  assert.equal(failed.error, unrelated);
+});
+
+test('admin content create and update expose a safe warning when legacy schema omits optional image alt text', async () => {
+  const route = await (await import('node:fs/promises')).readFile(new URL('../app/api/admin/content/route.ts', import.meta.url), 'utf8');
+  const ui = await (await import('node:fs/promises')).readFile(new URL('../app/dashboard/[role]/content-manager.tsx', import.meta.url), 'utf8');
+  assert.equal((route.match(/retryWithoutMissingImageAlt\(/g) || []).length, 2);
+  assert.match(route, /legacyImageColumnWarning\(skippedColumns\)/);
+  assert.match(ui, /result\.warning/);
 });

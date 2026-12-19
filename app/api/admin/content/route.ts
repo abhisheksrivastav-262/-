@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { getVerifiedRole } from '../../../auth/server';
 import { describeContentDatabaseError } from './diagnostics.mjs';
+import { legacyImageColumnWarning, retryWithoutMissingImageAlt } from './legacy-image-columns.mjs';
 import { normalizeContentValues } from './content-normalize.mjs';
 import { isActiveSuperAdmin, permanentDeleteDisabledMessage } from './permanent-delete-config.mjs';
 
@@ -115,14 +116,19 @@ export async function POST(request: Request) {
   if (type === 'videos' && !validYouTubeUrl(values.youtube_url)) return NextResponse.json({ error: 'मान्य YouTube HTTPS लिंक दें।' }, { status: 400 });
   if (type === 'site_image_slots' && (!/^[a-z0-9][a-z0-9_-]{1,80}$/.test(String(values.slot_key || '')) || !/^(shared|home|about|mission-vision|objectives|structure|welfare|timely-justice|activities|membership|join|leadership|projects|news|videos|notices|events|gallery|reports|awards|donate|contact|members|verify)$/.test(String(values.page_slug || '')))) return NextResponse.json({ error: 'मान्य image slot key और website page चुनें।' }, { status: 400 });
   if (type === 'site_image_slots' && (!validImagePath(values.image_path) || !validOptionalHttps(values.credit_url) || !validOptionalHttps(values.license_url))) return NextResponse.json({ error: 'Image path और credit/license केवल सुरक्षित public HTTPS या स्थानीय media path होने चाहिए।' }, { status: 400 });
-  const { data, error } = await db.from(tableForModule(type)).insert({ ...values, archived: false }).select('id').single();
+  const table = tableForModule(type);
+  const { data, error, skippedColumns } = await retryWithoutMissingImageAlt(
+    (compatibleValues) => db.from(table).insert({ ...compatibleValues, archived: false }).select('id').single(),
+    table,
+    values,
+  );
   if (error) {
     const diagnostic = describeContentDatabaseError(error);
     console.error('[admin-content] create failed', { type, code: diagnostic.code });
     return NextResponse.json({ error: `कंटेंट सहेजा नहीं गया: ${diagnostic.reason}`, code: diagnostic.code }, { status: 400 });
   }
   await db.from('activity_logs').insert({ actor_id: auth.user!.id, action: `content.create.${type}`, entity_type: tableForModule(type), entity_id: data.id });
-  return NextResponse.json({ id: data.id }, { status: 201 });
+  return NextResponse.json({ id: data.id, warning: legacyImageColumnWarning(skippedColumns) }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
@@ -156,16 +162,23 @@ export async function PATCH(request: Request) {
   if (type === 'videos' && values.youtube_url !== undefined && !validYouTubeUrl(values.youtube_url)) return NextResponse.json({ error: 'मान्य YouTube HTTPS लिंक दें।' }, { status: 400 });
   if (type === 'site_image_slots' && values.page_slug !== undefined && !/^(shared|home|about|mission-vision|objectives|structure|welfare|timely-justice|activities|membership|join|leadership|projects|news|videos|notices|events|gallery|reports|awards|donate|contact|members|verify)$/.test(String(values.page_slug))) return NextResponse.json({ error: 'मान्य website page चुनें।' }, { status: 400 });
   if (type === 'site_image_slots' && ((values.image_path !== undefined && !validImagePath(values.image_path)) || !validOptionalHttps(values.credit_url) || !validOptionalHttps(values.license_url))) return NextResponse.json({ error: 'Image path और credit/license केवल सुरक्षित public HTTPS या स्थानीय media path होने चाहिए।' }, { status: 400 });
-  let query = db.from(tableForModule(type)).update(values).eq('id', id);
-  if (pageForModule[type]) query = query.eq('page_slug', pageForModule[type]);
-  const { data, error } = await query.select('id').maybeSingle();
+  const table = tableForModule(type);
+  const { data, error, skippedColumns } = await retryWithoutMissingImageAlt(
+    (compatibleValues) => {
+      let compatibleQuery = db.from(table).update(compatibleValues).eq('id', id);
+      if (pageForModule[type]) compatibleQuery = compatibleQuery.eq('page_slug', pageForModule[type]);
+      return compatibleQuery.select('id').maybeSingle();
+    },
+    table,
+    values,
+  );
   if (error || !data) {
     const diagnostic = describeContentDatabaseError(error);
     console.error('[admin-content] update failed', { type, code: diagnostic.code });
     return NextResponse.json({ error: `कंटेंट अपडेट नहीं हुआ: ${diagnostic.reason}`, code: diagnostic.code }, { status: error ? 400 : 404 });
   }
   await db.from('activity_logs').insert({ actor_id: auth.user!.id, action: `content.update.${type}`, entity_type: tableForModule(type), entity_id: id });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, warning: legacyImageColumnWarning(skippedColumns) });
 }
 
 export async function DELETE(request: Request) {

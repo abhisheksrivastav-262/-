@@ -159,6 +159,7 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
     try {
       if (!current && kind === 'gallery_images' && batchFiles.length > 1) {
         let saved = 0;
+        const saveWarnings: string[] = [];
         for (const [index, batchFile] of batchFiles.entries()) {
           setMessage(`${index + 1}/${batchFiles.length} तस्वीरें अपलोड और सहेजी जा रही हैं…`);
           const upload = new FormData(); upload.set('file', batchFile); upload.set('folder', 'gallery');
@@ -168,9 +169,10 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
           const response = await fetch('/api/admin/content', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: kind, values: { ...values, file_path: media.path, sort_order: Number(values.sort_order || 0) + index } }) });
           const result = await response.json();
           if (!response.ok) { setBatchFiles([]); setFile(null); const input = formElement.querySelector<HTMLInputElement>('input[type="file"]'); if (input) input.value = ''; throw new Error(`${saved} तस्वीरें सहेजी गईं; अगली तस्वीर database में नहीं जुड़ी: ${result.error || 'सहेजना विफल'} Storage file सुरक्षित रखी गई।`); }
+          if (result.warning) saveWarnings.push(result.warning);
           saved += 1;
         }
-        setMessage(`${saved} तस्वीरें album में सुरक्षित रूप से जुड़ीं।`); setValues(emptyValues(kind)); setFile(null); setBatchFiles([]); formElement.reset(); await load(kind, view); return;
+        setMessage([`${saved} तस्वीरें album में सुरक्षित रूप से जुड़ीं।`, ...new Set(saveWarnings)].join(' ')); setValues(emptyValues(kind)); setFile(null); setBatchFiles([]); formElement.reset(); await load(kind, view); return;
       }
       if (file && imageKey) {
         const form = new FormData(); form.set('file', file); form.set('folder', kind);
@@ -194,7 +196,7 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
         }
         throw new Error(result.code ? `${result.error} (कोड ${result.code})` : result.error || 'सहेजा नहीं जा सका।');
       }
-      setMessage(current ? 'बदलाव सहेज दिए गए।' : 'नई सामग्री draft के रूप में सहेजी गई। Publish करने पर ही सार्वजनिक होगी।');
+      setMessage([current ? 'बदलाव सहेज दिए गए।' : 'नई सामग्री draft के रूप में सहेजी गई। Publish करने पर ही सार्वजनिक होगी।', result.warning].filter(Boolean).join(' '));
       setCurrent(null); setValues(emptyValues(kind)); setFile(null); setBatchFiles([]); setClearImage(false); formElement.reset();
       await load(kind, view);
     } catch (error) {

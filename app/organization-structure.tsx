@@ -29,6 +29,7 @@ export type PublicOrganizationStructure = {
   status: 'ready' | 'unavailable' | 'schema_missing';
   levels: Array<{ number: number; name: string; units: StructureUnit[] }>;
   statePresidents: Array<{ unit_name: string; member: PublicOfficeBearer }>;
+  unassignedMembers: PublicOfficeBearer[];
 };
 
 const emptyLevels = () => ORG_LEVEL_LABELS.map((name, index) => ({ number: index + 1, name, units: [] as StructureUnit[] }));
@@ -38,19 +39,25 @@ function emptyStructure(status: PublicOrganizationStructure['status']): PublicOr
     status,
     levels: emptyLevels(),
     statePresidents: [],
+    unassignedMembers: [],
   };
-}
-
-function isGenericMemberDesignation(name: string) {
-  return /^(?:(?:समिति|साधारण|सामान्य)\s*)?सदस्य$|^member$/i.test(name.trim());
 }
 
 function isPresidentDesignation(name: string) {
   return /अध्यक्ष|president/i.test(name);
 }
 
-function isRegionalOrLowerDesignation(name: string) {
-  return /प्रदेश|राज्य|pradesh|state|मंडल|मण्डल|division|जिला|district|तहसील|tehsil|ब्लॉक|block|ग्राम|village|नगर|municipal/i.test(name);
+function isDistrictDesignation(name: string) {
+  return /जिला|ज़िला|जिल्हा|district/i.test(name);
+}
+
+function normalizeDistrictName(value: string | null | undefined) {
+  return (value || '')
+    .trim()
+    .replace(/^(?:district|जिला|ज़िला|जिल्हा)\s*/i, '')
+    .replace(/\s*(?:district|जिला|ज़िला|जिल्हा)$/i, '')
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase('hi');
 }
 
 function isMissingConsentSchema(error: { code?: string } | null | undefined) {
@@ -83,7 +90,7 @@ export async function loadPublicOrganizationStructure(): Promise<PublicOrganizat
         .order('level', { ascending: true })
         .order('name', { ascending: true }),
       db.from('members')
-        .select('id,user_id,full_name,unit_id,public_directory,public_directory_consent,public_photo,public_photo_consent,photo_path,valid_until,unit:organizational_units(id,name,level,state,district,locality),designation:designations(name,sort_order)')
+        .select('id,user_id,full_name,unit_id,state,district,public_directory,public_directory_consent,public_photo,public_photo_consent,photo_path,valid_until,unit:organizational_units(id,name,level,state,district,locality),designation:designations(name,sort_order)')
         .eq('status', 'approved')
         .eq('public_directory_consent', true)
         .eq('public_directory', true)
@@ -104,6 +111,8 @@ export async function loadPublicOrganizationStructure(): Promise<PublicOrganizat
       user_id: string | null;
       full_name: string;
       unit_id: string | null;
+      state: string | null;
+      district: string | null;
       public_photo: boolean;
       public_photo_consent: boolean;
       photo_path: string | null;
@@ -127,36 +136,51 @@ export async function loadPublicOrganizationStructure(): Promise<PublicOrganizat
     }
 
     const officesByUnit = new Map<string, PublicOfficeBearer[]>();
+    const unassignedMembers: PublicOfficeBearer[] = [];
+    const unitsById = new Map(units.map((unit) => [unit.id, unit]));
     for (const member of publicMembers) {
-      if (!member.unit_id || !activeUnitIds.has(member.unit_id)) continue;
       if (member.valid_until && member.valid_until < today) continue;
-      const designation = member.designation?.name?.trim() || '';
-      if (!designation || isGenericMemberDesignation(designation)) continue;
-      const list = officesByUnit.get(member.unit_id) || [];
-      list.push({
+      const designation = member.designation?.name?.trim() || 'सदस्य';
+      const office = {
         id: member.id,
         full_name: member.full_name,
         designation,
         show_photo: Boolean(member.public_photo === true && member.public_photo_consent === true && member.photo_path),
         sort_order: member.designation?.sort_order ?? 9999,
-      });
-      officesByUnit.set(member.unit_id, list);
+      };
+      let memberUnitId = member.unit_id;
+      const assignedUnit = memberUnitId ? unitsById.get(memberUnitId) : null;
+      if (isDistrictDesignation(designation) && assignedUnit?.level !== 4) {
+        const districtName = normalizeDistrictName(member.district || assignedUnit?.district);
+        const stateName = (member.state || assignedUnit?.state || '').trim().toLocaleLowerCase('hi');
+        const districtMatches = units.filter((unit) => unit.level === 4 && (
+          normalizeDistrictName(unit.name) === districtName || normalizeDistrictName(unit.district) === districtName
+        ) && (!stateName || !unit.state || unit.state.trim().toLocaleLowerCase('hi') === stateName));
+        if (districtMatches.length === 1) memberUnitId = districtMatches[0].id;
+        else if (assignedUnit?.level !== 4) memberUnitId = null;
+      }
+      if (!memberUnitId || !activeUnitIds.has(memberUnitId)) {
+        unassignedMembers.push(office);
+        continue;
+      }
+      const list = officesByUnit.get(memberUnitId) || [];
+      list.push(office);
+      officesByUnit.set(memberUnitId, list);
     }
 
     const unitsByLevel = new Map<number, StructureUnit[]>();
-    const stateUnits = units.filter((unit) => unit.level === 2).slice(0, 12);
+    const stateUnits = units.filter((unit) => unit.level === 2);
     const statePresidents = stateUnits.flatMap((unit) => {
-      const president = (officesByUnit.get(unit.id) || [])
+      const presidents = (officesByUnit.get(unit.id) || [])
         .filter((office) => isPresidentDesignation(office.designation))
-        .sort((a, b) => a.sort_order - b.sort_order || a.full_name.localeCompare(b.full_name, 'hi'))[0];
-      return president ? [{ unit_name: unit.name, member: { ...president, designation: 'प्रदेश अध्यक्ष' } }] : [];
+        .sort((a, b) => a.sort_order - b.sort_order || a.full_name.localeCompare(b.full_name, 'hi'));
+      return presidents.map((president) => ({ unit_name: unit.name, member: { ...president, designation: 'प्रदेश अध्यक्ष' } }));
     });
 
     for (const unit of units) {
       const list = unitsByLevel.get(unit.level) || [];
       const offices = officesByUnit.get(unit.id) || [];
       const visibleOffices = offices.filter((office) => {
-        if (unit.level === 1 && isRegionalOrLowerDesignation(office.designation)) return false;
         if (unit.level === 2 && isPresidentDesignation(office.designation)) return false;
         return true;
       });
@@ -172,6 +196,7 @@ export async function loadPublicOrganizationStructure(): Promise<PublicOrganizat
       status: 'ready',
       levels: emptyLevels().map((level) => ({ ...level, units: unitsByLevel.get(level.number) || [] })),
       statePresidents,
+      unassignedMembers: unassignedMembers.sort((a, b) => a.sort_order - b.sort_order || a.full_name.localeCompare(b.full_name, 'hi')),
     };
   } catch {
     return emptyStructure('unavailable');
@@ -180,11 +205,27 @@ export async function loadPublicOrganizationStructure(): Promise<PublicOrganizat
 
 const levelNamesEn = ['National', 'State', 'Division', 'District', 'Tehsil', 'Block', 'Gram Panchayat', 'Nagar Panchayat', 'Municipal Council', 'Municipal Corporation', 'Metropolitan Corporation'];
 
+function OfficeDesignationGrid({ members }: { members: PublicOfficeBearer[] }) {
+  return <div className="organization-designation-grid">
+    {groupOfficersByDesignation(members).map((group) => <section className="organization-designation-column" key={group.designation}>
+      <header><h4>{group.designation}</h4><span>{group.members.length}</span></header>
+      <div className="organization-designation-members">
+        {group.members.map((member) => <article className="organization-officer" key={member.id}>
+          {member.show_photo
+            ? <img src={`/api/public/members/${member.id}/photo`} alt={`${member.full_name} की सार्वजनिक सहमति वाली फोटो`} loading="lazy"/>
+            : <span className="organization-officer-placeholder" aria-hidden="true">॥</span>}
+          <div><h5>{member.full_name}</h5><p>{member.designation}</p></div>
+        </article>)}
+      </div>
+    </section>)}
+  </div>;
+}
+
 export function OrganizationStructure({ structure }: { structure: PublicOrganizationStructure }) {
   return <section className="organization-structure" aria-label="समिति की संगठनात्मक संरचना">
     <div className="page-lead">
       <BilingualText as="h2" hi="राष्ट्रीय कार्यकारिणी एवं संगठन पदाधिकारी" en="National Executive and Organization Office Bearers"/>
-      <BilingualText as="p" hi="यहाँ केवल स्वीकृत पदाधिकारी दिखेंगे। साधारण सदस्य सदस्य सूची में रहेंगे। नाम सार्वजनिक सूची की सहमति पर और फोटो अलग फोटो-सहमति पर ही दिखाई जाएगी।" en="Only approved office bearers appear here. Ordinary members remain in the Members Directory. Names require public listing consent and photos require separate photo consent."/>
+      <BilingualText as="p" hi="सार्वजनिक सूची की सहमति वाले सभी स्वीकृत सदस्य और पदाधिकारी अपनी इकाई तथा पदनाम के अनुसार यहाँ दिखेंगे। फोटो केवल अलग फोटो-सहमति मिलने पर दिखाई जाएगी।" en="All approved members who consent to public listing appear here under their organization unit and designation. Photos appear only with separate photo consent."/>
     </div>
 
     {structure.status === 'schema_missing' && <div className="structure-notice" role="status">
@@ -198,10 +239,10 @@ export function OrganizationStructure({ structure }: { structure: PublicOrganiza
 
     {structure.status === 'ready' && <details className="state-president-section">
       <summary>
-        <span className="organization-level-number">12</span>
+        <span className="organization-level-number">{String(structure.statePresidents.length).padStart(2, '0')}</span>
         <span className="organization-level-title">
           <small><BilingualText hi="प्रदेश नेतृत्व" en="State leadership"/></small>
-          <strong><BilingualText hi="12 प्रदेश अध्यक्ष" en="12 State Presidents"/></strong>
+          <strong><BilingualText hi="प्रदेश अध्यक्ष" en="State Presidents"/></strong>
         </span>
         <span className="organization-level-count"><BilingualText hi={`${structure.statePresidents.length} उपलब्ध अध्यक्ष`} en={`${structure.statePresidents.length} listed presidents`}/></span>
         <span className="organization-level-chevron" aria-hidden="true">⌄</span>
@@ -238,22 +279,15 @@ export function OrganizationStructure({ structure }: { structure: PublicOrganiza
               <h3>{unit.name}</h3>
               <small>{[unit.locality, unit.district, unit.state].filter(Boolean).join(' · ')}</small>
             </header>
-            {unit.members.length ? <div className="organization-designation-grid">
-              {groupOfficersByDesignation(unit.members).map((group) => <section className="organization-designation-column" key={group.designation}>
-                <header><h4>{group.designation}</h4><span>{group.members.length}</span></header>
-                <div className="organization-designation-members">
-                  {group.members.map((member) => <article className="organization-officer" key={member.id}>
-                    {member.show_photo
-                      ? <img src={`/api/public/members/${member.id}/photo`} alt={`${member.full_name} की सार्वजनिक सहमति वाली फोटो`} loading="lazy"/>
-                      : <span className="organization-officer-placeholder" aria-hidden="true">॥</span>}
-                    <div><h5>{member.full_name}</h5><p>{member.designation}</p></div>
-                  </article>)}
-                </div>
-              </section>)}
-            </div> : <BilingualText as="p" className="organization-unit-empty" hi="इस इकाई के लिए सार्वजनिक सूची की सहमति वाले सक्रिय पदाधिकारी अभी उपलब्ध नहीं हैं।" en="No active office bearers with public directory consent are available for this unit."/>}
+          {unit.members.length ? <OfficeDesignationGrid members={unit.members}/> : <BilingualText as="p" className="organization-unit-empty" hi="इस इकाई के लिए सार्वजनिक सहमति वाले सदस्य अभी उपलब्ध नहीं हैं।" en="No members with public directory consent are available for this unit."/>}
           </article>) : <div className="organization-empty"><strong><BilingualText hi="इस स्तर पर सक्रिय इकाई उपलब्ध नहीं" en="No active units at this level"/></strong><BilingualText as="p" hi="संगठन में सक्रिय इकाई जुड़ने पर यह स्तर अपने-आप अपडेट होगा।" en="This level will update automatically when an active organization unit is added."/></div>}
         </div>
       </details>)}
     </div>
+
+    {structure.status === 'ready' && structure.unassignedMembers.length > 0 && <details className="organization-level organization-unassigned-level">
+      <summary><span className="organization-level-number">—</span><span className="organization-level-title"><small><BilingualText hi="इकाई स्थिति" en="Unit status"/></small><strong><BilingualText hi="सक्रिय इकाई उपलब्ध नहीं" en="No active unit assigned"/></strong></span><span className="organization-level-count">{structure.unassignedMembers.length} सदस्य</span><span className="organization-level-chevron" aria-hidden="true">⌄</span></summary>
+      <div className="organization-units"><article className="organization-unit"><OfficeDesignationGrid members={structure.unassignedMembers}/></article></div>
+    </details>}
   </section>;
 }

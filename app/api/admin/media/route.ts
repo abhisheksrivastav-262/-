@@ -9,6 +9,7 @@ const imageReferences: Array<[string, string]> = [
   ['site_image_slots', 'image_path'],
   ['site_page_sections', 'image_path'], ['projects', 'image_path'], ['news', 'image_path'],
   ['events', 'image_path'], ['photo_albums', 'cover_path'], ['gallery_images', 'file_path'],
+  ['project_reports', 'file_path'], ['members', 'photo_path'],
   ['videos', 'thumbnail_url'], ['awards', 'file_path'], ['annual_audit_reports', 'file_path'],
   ['awards', 'preview_image_path'], ['annual_audit_reports', 'preview_image_path'],
   ['homepage_slides', 'image_url'], ['management_team', 'photo_path'],

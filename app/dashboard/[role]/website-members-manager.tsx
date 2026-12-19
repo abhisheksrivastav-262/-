@@ -12,6 +12,7 @@ import {
 } from '../../member-directory-filter';
 
 type WebsiteMember = DirectoryFilterableItem & {
+  created_at: string;
   has_photo: boolean;
   public_directory: boolean;
   public_directory_consent: boolean;
@@ -20,6 +21,7 @@ type WebsiteMember = DirectoryFilterableItem & {
 };
 
 type PendingApplicant = DirectoryFilterableItem & {
+  created_at: string;
   has_photo: boolean;
   can_delete: boolean;
 };
@@ -160,10 +162,37 @@ export function WebsiteMembersManager() {
     }
   }
 
+  async function removeMemberFromWebsite(member: WebsiteMember) {
+    if (!member.public_directory || busyId) return;
+    if (!window.confirm(`“${member.full_name}” सार्वजनिक वेबसाइट सदस्य सूची और वहाँ की फोटो से हटेंगे। सदस्यता रिकॉर्ड सुरक्षित रहेगा और बाद में फिर दिखाया जा सकता है। जारी रखें?`)) return;
+    setBusyId(member.id); setMessage('');
+    try {
+      const response = await fetch('/api/admin/website-members', {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'remove_from_website', member_id: member.id }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'सदस्य वेबसाइट से नहीं हटे।');
+      setMembers((current) => current.map((item) => item.id === member.id
+        ? { ...item, public_directory: false, public_photo: false }
+        : item));
+      setMessage(`“${member.full_name}” वेबसाइट सूची से हटाए गए। सदस्यता रिकॉर्ड सुरक्षित है।`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'सदस्य वेबसाइट से नहीं हटे।'); }
+    finally { setBusyId(''); }
+  }
+
   const allItems: DirectoryFilterableItem[] = [...members, ...pendingApplicants];
-  const filteredMembers = filterDirectoryItems(members, filter);
-  const filteredApplicants = filterDirectoryItems(pendingApplicants, filter);
-  const totalFiltered = filteredMembers.length + filteredApplicants.length;
+  const filteredMembers = filterDirectoryItems(members.filter((member) => member.public_directory), filter)
+    .slice().sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id));
+  const filteredHiddenMembers = filterDirectoryItems(members.filter((member) => !member.public_directory), filter)
+    .slice().sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id));
+  const chronologicalPublicMembers = members.filter((member) => member.public_directory)
+    .slice().sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id));
+  const filteredApplicants = filterDirectoryItems(pendingApplicants, filter)
+    .slice().sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id));
+  const chronologicalApplicants = pendingApplicants.slice()
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id));
+  const totalFiltered = filteredMembers.length + filteredHiddenMembers.length + filteredApplicants.length;
 
   return <section className="website-members-manager">
     <div className="umhead">
@@ -186,9 +215,10 @@ export function WebsiteMembersManager() {
     {message && <p className="status" role="status">{message}</p>}
 
     {loading ? <p className="status">सूची लोड हो रही है…</p> : <>
-      <h3>स्वीकृत सदस्य ({filteredMembers.length})</h3>
+      <h3>वेबसाइट पर दिख रहे स्वीकृत सदस्य ({filteredMembers.length})</h3>
       {filteredMembers.length ? <div className="website-members-grid">
-        {filteredMembers.map((member, index) => {
+        {filteredMembers.map((member) => {
+          const serialNumber = chronologicalPublicMembers.findIndex((item) => item.id === member.id) + 1;
           const isEditing = editingId === member.id;
           return <article className="website-member-card" key={member.id}>
             <div className="website-member-top">
@@ -196,7 +226,7 @@ export function WebsiteMembersManager() {
                 ? <img className="passport-photo" src={`/api/admin/members/${member.id}/photo`} alt={member.full_name} loading="lazy"/>
                 : <div className="passport-photo-placeholder" aria-hidden="true">॥</div>}
               <div className="website-member-identity">
-                <span className="member-serial-badge">सदस्यता क्रमांक #{index + 1}</span>
+                <span className="member-serial-badge">सदस्यता क्रमांक #{serialNumber}</span>
                 <h4>{member.full_name}</h4>
                 <p className="website-member-designation">{member.designation_name || 'समिति सदस्य'}</p>
                 <div className="website-member-toggles">
@@ -227,6 +257,9 @@ export function WebsiteMembersManager() {
                 >
                   {isEditing ? 'पदनाम संपादन बंद करें' : 'पदनाम बदलें / बनाएँ'}
                 </button>
+                <button type="button" className="textbutton application-delete-button" disabled={busyId === member.id} onClick={() => void removeMemberFromWebsite(member)}>
+                  {busyId === member.id ? 'सूची से हटाया जा रहा है…' : 'वेबसाइट सूची से हटाएँ'}
+                </button>
               </div>
             </div>
             {isEditing && <div className="website-member-edit">
@@ -242,21 +275,44 @@ export function WebsiteMembersManager() {
         })}
       </div> : <p className="emptycms">चयनित क्षेत्र/श्रेणी में कोई स्वीकृत सदस्य नहीं मिला।</p>}
 
+      {filteredHiddenMembers.length > 0 && <details className="website-hidden-members">
+        <summary>वेबसाइट सूची से हटाए गए सदस्य ({filteredHiddenMembers.length}) — रिकॉर्ड सुरक्षित हैं</summary>
+        <p>इन सदस्यों का सार्वजनिक प्रदर्शन बंद है। सूची के checkbox से सहमति की जाँच के बाद इन्हें फिर दिखाया जा सकता है।</p>
+        <div className="website-members-grid">{filteredHiddenMembers.map((member) => {
+          const isEditing = editingId === member.id;
+          return <article className="website-member-card" key={member.id}>
+            <div className="website-member-top">
+              {member.has_photo ? <img className="passport-photo" src={`/api/admin/members/${member.id}/photo`} alt={member.full_name} loading="lazy"/> : <div className="passport-photo-placeholder" aria-hidden="true">॥</div>}
+              <div className="website-member-identity">
+                <span className="member-serial-badge">वेबसाइट से हटाया गया</span><h4>{member.full_name}</h4><p className="website-member-designation">{member.designation_name || 'समिति सदस्य'}</p>
+                <div className="website-member-toggles"><label><input type="checkbox" checked={member.public_directory} disabled={busyId === member.id} onChange={(event) => void updateVisibility(member, event.target.checked, event.target.checked && member.public_photo)}/> वेबसाइट पर दिखाएँ</label><label><input type="checkbox" checked={member.public_photo} disabled={busyId === member.id || (!member.public_directory && !member.public_photo)} onChange={(event) => void updateVisibility(member, member.public_directory, event.target.checked)}/> फ़ोटो दिखाएँ</label></div>
+                <button type="button" className="textbutton" onClick={() => setEditingId(isEditing ? '' : member.id)}>{isEditing ? 'पदनाम संपादन बंद करें' : 'पदनाम बदलें / बनाएँ'}</button>
+              </div>
+            </div>
+            {isEditing && <div className="website-member-edit"><DesignationApprovalControl designations={designations} value={member.designation_id || ''} disabled={busyId === member.id} onChange={(nextId) => void updateDesignation(member, nextId)} onCreated={(created) => setDesignations((current) => mergeDesignationOption(current, created))}/></div>}
+          </article>;
+        })}</div>
+      </details>}
+
       {filteredApplicants.length > 0 && <>
         <h3 className="website-members-subheading">वेबसाइट से आए लंबित आवेदक ({filteredApplicants.length})</h3>
         <div className="website-members-grid">
-          {filteredApplicants.map((applicant, index) => <article className="website-member-card" key={applicant.id}>
+          {filteredApplicants.map((applicant) => {
+            const chronologicalPosition = chronologicalApplicants.findIndex((item) => item.id === applicant.id);
+            const serialNumber = chronologicalPosition + 1;
+            return <article className="website-member-card" key={applicant.id}>
             <div className="website-member-top">
               <ApplicantPassportPhoto applicant={applicant}/>
               <div className="website-member-identity">
-                <span className="member-serial-badge">आवेदन क्रमांक #{index + 1}</span>
+                <span className="member-serial-badge">आवेदन क्रमांक #{serialNumber}</span>
                 <h4>{applicant.full_name}</h4>
                 <p className="website-member-designation">आवेदन लंबित (सदस्य / पदाधिकारी)</p>
                 <small className="website-member-note">अंतिम स्वीकृति के बाद वेबसाइट पर प्रकाशित किया जा सकेगा।</small>
                 {applicant.can_delete && <button type="button" className="textbutton application-delete-button" disabled={!SECURE_ADMIN_DELETIONS_ENABLED || busyId === applicant.id} onClick={() => void deleteApplicant(applicant)}>{!SECURE_ADMIN_DELETIONS_ENABLED ? 'आवेदन हटाना बंद है' : busyId === applicant.id ? 'हटाया जा रहा है…' : 'आवेदन हटाएँ'}</button>}
               </div>
             </div>
-          </article>)}
+            </article>;
+          })}
         </div>
       </>}
     </>}

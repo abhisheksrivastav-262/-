@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '../../../../../auth/admin';
+import { downloadMemberPhoto } from '../../../../../member-photo-storage';
 
 export const runtime = 'nodejs';
 const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const PHOTO_PATH = /^applications\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png)$/i;
 
 export async function GET(_request: Request, { params }: { params: Promise<{ memberId: string }> }) {
   const { memberId } = await params;
@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ mem
   const today = new Date().toISOString().slice(0, 10);
   if (error || !member || member.status !== 'approved' || member.public_directory !== true
       || member.public_directory_consent !== true || member.public_photo !== true
-      || member.public_photo_consent !== true || !member.photo_path || !PHOTO_PATH.test(member.photo_path)
+      || member.public_photo_consent !== true || !member.photo_path
       || (member.valid_until && member.valid_until < today)) {
     return NextResponse.json({ error: 'फोटो उपलब्ध नहीं है।' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
@@ -30,13 +30,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ mem
     }
   }
 
-  const { data: file, error: fileError } = await db.storage.from('membership-application-photos').download(member.photo_path);
-  if (fileError || !file) return NextResponse.json({ error: 'फोटो उपलब्ध नहीं है।' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  const mime = member.photo_path.endsWith('.jpg') ? 'image/jpeg' : member.photo_path.endsWith('.png') ? 'image/png' : null;
-  if (!mime) return NextResponse.json({ error: 'फोटो उपलब्ध नहीं है।' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  const photo = await downloadMemberPhoto(db, member.photo_path);
+  if (!photo) return NextResponse.json({ error: 'फोटो उपलब्ध नहीं है।' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
-  return new Response(await file.arrayBuffer(), {
+  return new Response(await photo.data.arrayBuffer(), {
     status: 200,
-    headers: { 'Content-Type': mime, 'Cache-Control': 'private, no-store, max-age=0', 'X-Content-Type-Options': 'nosniff' },
+    headers: { 'Content-Type': photo.mimeType, 'Cache-Control': 'private, no-store, max-age=0', 'X-Content-Type-Options': 'nosniff' },
   });
 }

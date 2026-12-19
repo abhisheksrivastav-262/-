@@ -81,6 +81,17 @@ test('legacy schema retry removes multiple known image-alt fields but never hide
   assert.equal(failed.error, unrelated);
 });
 
+test('legacy album schema retries missing bilingual columns while preserving album title and cover image', async () => {
+  const result = await retryWithoutMissingImageAlt(async (values) => {
+    if (values.title_en !== undefined) return { data: null, error: { code: 'PGRST204', message: "Could not find the 'title_en' column of 'photo_albums' in the schema cache" } };
+    if (values.description_en !== undefined) return { data: null, error: { code: 'PGRST204', message: "Could not find the 'description_en' column of 'photo_albums' in the schema cache" } };
+    return { data: { id: 'saved-album' }, error: null };
+  }, 'photo_albums', { title: 'सेवा कार्यक्रम', title_en: 'Service event', description_en: 'Event details', cover_path: 'gallery/cover.jpg' });
+
+  assert.equal(result.data.id, 'saved-album');
+  assert.deepEqual(result.skippedColumns, ['title_en', 'description_en']);
+});
+
 test('admin content create and update expose a safe warning when legacy schema omits optional image alt text', async () => {
   const route = await (await import('node:fs/promises')).readFile(new URL('../app/api/admin/content/route.ts', import.meta.url), 'utf8');
   const ui = await (await import('node:fs/promises')).readFile(new URL('../app/dashboard/[role]/content-manager.tsx', import.meta.url), 'utf8');

@@ -7,8 +7,10 @@ const publicMembersPage = readFileSync(new URL('../app/(website)/members/page.ts
 const publicDirectory = readFileSync(new URL('../app/(website)/members/public-members-directory.tsx', import.meta.url), 'utf8');
 const websiteMembersApi = readFileSync(new URL('../app/api/admin/website-members/route.ts', import.meta.url), 'utf8');
 const memberPhotoApi = readFileSync(new URL('../app/api/admin/members/[memberId]/photo/route.ts', import.meta.url), 'utf8');
+const publicMemberPhotoApi = readFileSync(new URL('../app/api/public/members/[memberId]/photo/route.ts', import.meta.url), 'utf8');
 const publicProfileApi = readFileSync(new URL('../app/api/admin/members/[memberId]/public-profile/route.ts', import.meta.url), 'utf8');
 const websiteMembersManager = readFileSync(new URL('../app/dashboard/[role]/website-members-manager.tsx', import.meta.url), 'utf8');
+const memberPhotoStorage = readFileSync(new URL('../app/member-photo-storage.ts', import.meta.url), 'utf8');
 const deleteApplicationApi = readFileSync(new URL('../app/api/admin/applications/[applicationId]/route.ts', import.meta.url), 'utf8');
 const deleteApplicationMigration = readFileSync(new URL('../supabase/migrations/202612180013_application_delete_preserves_audit.sql', import.meta.url), 'utf8');
 const homePage = readFileSync(new URL('../app/(website)/page.tsx', import.meta.url), 'utf8');
@@ -81,6 +83,19 @@ test('website-members admin API enforces admin/super_admin role and unit scope',
   assert.match(memberPhotoApi, /isUnitInScope\(db, actor, member\.unit_id\)/);
 });
 
+test('website member directory shows newest approved member first with chronological ascending serials and reversible audited removal', () => {
+  assert.match(websiteMembersApi, /created_at: member\.created_at/);
+  assert.match(websiteMembersApi, /action === 'remove_from_website'/);
+  assert.match(websiteMembersApi, /isUnitInScope\(db, actor, member\.unit_id\)/);
+  assert.match(websiteMembersApi, /membership\.website_listing_removed/);
+  assert.match(websiteMembersApi, /rollbackError/);
+  assert.match(websiteMembersManager, /\.sort\(\(a, b\) => Date\.parse\(b\.created_at\) - Date\.parse\(a\.created_at\)/);
+  assert.match(websiteMembersManager, /chronologicalPublicMembers\.findIndex\(\(item\) => item\.id === member\.id\) \+ 1/);
+  assert.match(websiteMembersManager, /वेबसाइट सूची से हटाएँ/);
+  assert.match(websiteMembersManager, /वेबसाइट सूची से हटाए गए सदस्य/);
+  assert.match(websiteMembersManager, /सदस्यता रिकॉर्ड सुरक्षित रहेगा/);
+});
+
 test('public-list switches require an explicit consent attestation and save both flags together', () => {
   assert.match(websiteMembersManager, /window\.confirm\('सदस्य की स्पष्ट अनुमति पहले से प्राप्त होने की पुष्टि/);
   assert.match(websiteMembersManager, /consent_attested: consentAttested/);
@@ -90,6 +105,18 @@ test('public-list switches require an explicit consent attestation and save both
   assert.match(publicProfileApi, /admin_confirmed_member_consent/);
   assert.match(websiteMembersManager, /checked=\{member\.public_directory\}/);
   assert.match(websiteMembersManager, /checked=\{member\.public_photo\}/);
+});
+
+test('member photo proxy supports only trusted legacy Supabase image URLs and preserves public consent gates', () => {
+  assert.match(memberPhotoStorage, /url\.origin !== new URL\(configuredUrl\)\.origin/);
+  assert.match(memberPhotoStorage, /membership-application-photos', 'public-media/);
+  assert.match(memberPhotoStorage, /url\.pathname\.match/);
+  assert.match(memberPhotoStorage, /sign\|public\|authenticated/);
+  assert.match(memberPhotoStorage, /PRIVATE_APPLICATION_PHOTO\.test\(path\)/);
+  assert.match(memberPhotoStorage, /isSafePublicMediaPath\(path\)/);
+  assert.match(publicMemberPhotoApi, /public_directory_consent !== true/);
+  assert.match(publicMemberPhotoApi, /public_photo_consent !== true/);
+  assert.match(publicMemberPhotoApi, /downloadMemberPhoto\(db, member\.photo_path\)/);
 });
 
 test('pending application removal is scoped, keeps audit rows through SET NULL, and cleans private application photos', () => {

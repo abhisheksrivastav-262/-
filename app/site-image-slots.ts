@@ -12,11 +12,22 @@ export async function readSiteImageSlots(pageSlug?: string, sectionKey?: string)
   const db = createClient();
   if (!db) return [];
   try {
-    let query = db.from('site_image_slots').select('*').eq('published', true).eq('archived', false);
-    if (pageSlug) query = query.eq('page_slug', pageSlug);
-    if (sectionKey) query = query.eq('section_key', sectionKey);
-    const { data, error } = await query.order('sort_order', { ascending: true }).order('created_at', { ascending: true }).limit(100);
-    return error ? [] : (data || []) as SiteImageSlot[];
+    const pageSize = 500;
+    const rows: SiteImageSlot[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      let query = db.from('site_image_slots').select('*').eq('published', true).eq('archived', false);
+      if (pageSlug) query = query.eq('page_slug', pageSlug);
+      if (sectionKey) query = query.eq('section_key', sectionKey);
+      const { data, error } = await query
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true })
+        .order('slot_key', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (error) return [];
+      const batch = (data || []) as SiteImageSlot[];
+      rows.push(...batch);
+      if (batch.length < pageSize) return rows;
+    }
   } catch { return []; }
 }
 

@@ -64,6 +64,16 @@ const fields: Record<Kind, Field[]> = {
 
 const uploadTargets: Partial<Record<Kind, string>> = { home_sections: 'image_path', about_sections: 'image_path', projects: 'image_path', news: 'image_path', events: 'image_path', photo_albums: 'cover_path', gallery_images: 'file_path', videos: 'thumbnail_url', awards: 'preview_image_path', annual_audit_reports: 'preview_image_path', homepage_slides: 'image_url', management_team: 'photo_path', site_image_slots: 'image_path', page_mission_vision_sections: 'image_path', page_objectives_sections: 'image_path', page_structure_sections: 'image_path', page_welfare_sections: 'image_path', page_timely_justice_sections: 'image_path', page_membership_sections: 'image_path', page_join_sections: 'image_path', page_activities_sections: 'image_path', page_donate_sections: 'image_path', page_contact_sections: 'image_path' };
 const emptyValues = (kind: Kind) => fields[kind].some((field) => field.key === 'published') ? { published: false } : {};
+function imageSlotKey(page: string, section: string) {
+  const normalizedPage = page.replaceAll('-', '_');
+  if (page === 'shared' && section === 'header') return 'header_logo';
+  if (page === 'shared' && section === 'footer') return 'footer_logo';
+  if (page === 'shared' && section === 'brand') return 'favicon';
+  if (page === 'verify' && section === 'brand') return 'verification_logo';
+  if (page === 'home' && section === 'hero') return 'home_hero';
+  if (section === 'banner') return `banner_${normalizedPage}`;
+  return `img_${normalizedPage}_${crypto.randomUUID().replaceAll('-', '')}`;
+}
 const itemImage = (kind: Kind, values: Record<string, any>) => {
   const field = uploadTargets[kind];
   return field ? values[field] as string | null | undefined : null;
@@ -141,9 +151,12 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
     const value = element instanceof HTMLInputElement && element.type === 'checkbox' ? element.checked : element.value;
     setValues((previous) => ({ ...previous, [element.name]: value }));
     if (kind === 'site_image_slots' && element.name === 'page_slug' && typeof value === 'string') {
-      const section = value === 'shared' ? 'header' : value === 'verify' ? 'brand' : value === 'home' ? 'hero' : value === 'gallery' ? 'content' : 'banner';
-      const slotKey = value === 'shared' ? 'header_logo' : value === 'verify' ? 'verification_logo' : value === 'home' ? 'home_hero' : value === 'gallery' ? `gallery_image_${crypto.randomUUID().replaceAll('-', '')}` : `banner_${value.replaceAll('-', '_')}`;
+      const section = value === 'shared' ? 'header' : value === 'verify' ? 'brand' : 'content';
+      const slotKey = imageSlotKey(value, section);
       setValues((previous) => ({ ...previous, page_slug: value, section_key: section, slot_key: slotKey }));
+    }
+    if (kind === 'site_image_slots' && element.name === 'section_key' && typeof value === 'string' && !current) {
+      setValues((previous) => ({ ...previous, section_key: value, slot_key: imageSlotKey(String(previous.page_slug || ''), value) }));
     }
     if (element.name === uploadTargets[kind]) setClearImage(false);
   }
@@ -157,22 +170,35 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
     const imageKey = uploadTargets[kind];
     let uploadedPath = '';
     try {
-      if (!current && kind === 'gallery_images' && batchFiles.length > 1) {
+      if (!current && (kind === 'gallery_images' || (kind === 'site_image_slots' && values.section_key === 'content')) && batchFiles.length > 1) {
         let saved = 0;
         const saveWarnings: string[] = [];
         for (const [index, batchFile] of batchFiles.entries()) {
           setMessage(`${index + 1}/${batchFiles.length} तस्वीरें अपलोड और सहेजी जा रही हैं…`);
-          const upload = new FormData(); upload.set('file', batchFile); upload.set('folder', 'gallery');
+          const upload = new FormData(); upload.set('file', batchFile); upload.set('folder', kind === 'gallery_images' ? 'gallery' : 'site-images');
           const uploadResponse = await fetch('/api/admin/media', { method: 'POST', body: upload });
           const media = await uploadResponse.json();
           if (!uploadResponse.ok) { setBatchFiles([]); setFile(null); const input = formElement.querySelector<HTMLInputElement>('input[type="file"]'); if (input) input.value = ''; throw new Error(`${saved} तस्वीरें सहेजी गईं; अगली upload विफल: ${media.error || 'तस्वीर अपलोड नहीं हुई।'}`); }
-          const response = await fetch('/api/admin/content', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: kind, values: { ...values, file_path: media.path, sort_order: Number(values.sort_order || 0) + index } }) });
+          const savedValues = kind === 'gallery_images'
+            ? { ...values, file_path: media.path, sort_order: Number(values.sort_order || 0) + index }
+            : {
+                ...values,
+                slot_key: imageSlotKey(String(values.page_slug), 'content'),
+                title: batchFiles.length > 1 ? `${String(values.title || batchFile.name)} ${index + 1}` : String(values.title || batchFile.name),
+                title_en: values.title_en ? `${String(values.title_en)} ${index + 1}` : undefined,
+                image_path: media.path,
+                sort_order: Number(values.sort_order || 0) + index,
+              };
+          const response = await fetch('/api/admin/content', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: kind, values: savedValues }) });
           const result = await response.json();
           if (!response.ok) { setBatchFiles([]); setFile(null); const input = formElement.querySelector<HTMLInputElement>('input[type="file"]'); if (input) input.value = ''; throw new Error(`${saved} तस्वीरें सहेजी गईं; अगली तस्वीर database में नहीं जुड़ी: ${result.error || 'सहेजना विफल'} Storage file सुरक्षित रखी गई।`); }
           if (result.warning) saveWarnings.push(result.warning);
           saved += 1;
         }
-        setMessage([`${saved} तस्वीरें album में सुरक्षित रूप से जुड़ीं।`, ...new Set(saveWarnings)].join(' ')); setValues(emptyValues(kind)); setFile(null); setBatchFiles([]); formElement.reset(); await load(kind, view); return;
+        setMessage(kind === 'gallery_images'
+          ? [`${saved} तस्वीरें album में सुरक्षित रूप से जुड़ीं।`, ...new Set(saveWarnings)].join(' ')
+          : [`${saved} तस्वीरें चुने हुए page पर draft में जुड़ीं। हर तस्वीर को अलग से Publish करें।`, ...new Set(saveWarnings)].join(' '));
+        setValues(emptyValues(kind)); setFile(null); setBatchFiles([]); formElement.reset(); await load(kind, view); return;
       }
       if (file && imageKey) {
         const form = new FormData(); form.set('file', file); form.set('folder', kind);
@@ -223,6 +249,25 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
   async function archive(item: any) {
     if (!window.confirm('यह सामग्री वेबसाइट से छिपाकर आर्काइव होगी। रिकॉर्ड और storage image सुरक्षित रहेंगे। जारी रखें?')) return;
     await action(`/api/admin/content?type=${kind}&id=${item.id}`, { method: 'DELETE' }, 'सामग्री आर्काइव हुई; रिकॉर्ड और तस्वीर सुरक्षित हैं।');
+  }
+
+  async function deleteAttachedImage() {
+    if (!current || !image || busy || !/^[a-z0-9-]{1,30}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(image)) return;
+    const title = String(values.title || values.name || values.caption || labels[kind]);
+    if (!window.confirm(`“${title}” की यह तस्वीर page record से हटाकर storage से स्थायी रूप से delete होगी। अगर यह image कहीं और उपयोग हो रही है, server deletion रोक देगा। जारी रखें?`)) return;
+    setBusy(true); setMessage('');
+    try {
+      const response = await fetch('/api/admin/content/image-delete', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: kind, id: current.id, path: image }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Image delete नहीं हुई।');
+      setCurrent(null); setValues(emptyValues(kind)); setFile(null); setBatchFiles([]); setClearImage(false);
+      setMessage(result.auditWarning ? 'तस्वीर storage से हट गई; audit log की अंतिम स्थिति update नहीं हुई।' : 'तस्वीर record और storage से हटा दी गई।');
+      await load(kind, view);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Image delete नहीं हुई।'); }
+    finally { setBusy(false); }
   }
 
   async function requestPermanentDelete(item: any) {
@@ -291,10 +336,10 @@ export function ContentManager({ initialKind = 'projects', initialRecord, initia
           : <input name={field.key} type={field.type || 'text'} value={values[field.key] ?? ''} onChange={change} required={Boolean(field.required && !(uploadTargets[kind] === field.key && file))}/>
         }
       </label>)}
-        {uploadTargets[kind] && <label className="fieldwide">{kind === 'gallery_images' && !current ? 'नई तस्वीरें अपलोड करें' : 'नई तस्वीर अपलोड करें'} (JPEG, PNG, WebP; अधिकतम 8 MB प्रति तस्वीर)<input type="file" multiple={kind === 'gallery_images' && !current} accept="image/jpeg,image/png,image/webp" onChange={(event) => { const selected = Array.from(event.target.files || []); setFile(selected[0] || null); setBatchFiles(selected); if (selected.length) setClearImage(false); }}/></label>}
+      {uploadTargets[kind] && <label className="fieldwide">{(kind === 'gallery_images' || (kind === 'site_image_slots' && !current && values.section_key === 'content')) ? 'नई तस्वीरें अपलोड करें' : 'नई तस्वीर अपलोड करें'} (JPEG, PNG, WebP; अधिकतम 8 MB प्रति तस्वीर)<input type="file" multiple={(kind === 'gallery_images' || (kind === 'site_image_slots' && !current && values.section_key === 'content'))} accept="image/jpeg,image/png,image/webp" onChange={(event) => { const selected = Array.from(event.target.files || []); setFile(selected[0] || null); setBatchFiles(selected); if (selected.length) setClearImage(false); }}/></label>}
       </div>
       {filePreview && <div className="cms-image-edit"><img src={filePreview} alt="Save से पहले नई तस्वीर का preview"/><div><b>नई तस्वीर का preview</b><button type="button" className="textbutton cms-remove-image" onClick={() => setFile(null)}>चुनी तस्वीर हटाएँ</button></div></div>}
-      {image && !clearImage && !filePreview && <div className="cms-image-edit"><img src={publicMediaUrl(image)} alt="वर्तमान सामग्री की तस्वीर"/><div><b>वर्तमान तस्वीर</b><small>नई तस्वीर चुनने पर यह बदल जाएगी। पुरानी file storage से नहीं हटेगी।</small>{kind !== 'gallery_images' && <button type="button" className="textbutton cms-remove-image" onClick={() => { setClearImage(true); setFile(null); }}>रिकॉर्ड से तस्वीर हटाएँ</button>}{kind === 'gallery_images' && current && <button type="button" className="textbutton cms-remove-image" onClick={() => void archive(current)}>गैलरी से तस्वीर हटाएँ</button>}</div></div>}
+      {image && !clearImage && !filePreview && <div className="cms-image-edit"><img src={publicMediaUrl(image)} alt="वर्तमान सामग्री की तस्वीर"/><div><b>वर्तमान तस्वीर</b><small>नई तस्वीर चुनने पर पुरानी file सुरक्षित रहती है। स्थायी delete केवल तब होगा जब किसी दूसरे record में इसका उपयोग न हो।</small>{current && /^[a-z0-9-]{1,30}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(image) && <button type="button" className="textbutton cms-remove-image" disabled={busy} onClick={() => void deleteAttachedImage()}>{busy ? 'तस्वीर हटाई जा रही है…' : 'तस्वीर और storage file delete करें'}</button>}{kind !== 'gallery_images' && <button type="button" className="textbutton cms-remove-image" onClick={() => { setClearImage(true); setFile(null); }}>केवल इस record से तस्वीर हटाएँ</button>}{kind === 'gallery_images' && current && <button type="button" className="textbutton cms-remove-image" disabled={busy} onClick={() => void archive(current)}>गैलरी से तस्वीर हटाएँ (Archive)</button>}</div></div>}
       {clearImage && <p className="cms-image-cleared" role="status">सहेजने पर तस्वीर का link record से हटेगा; storage file सुरक्षित रहेगी।</p>}
       <div className="contentactions"><button className="button gold" disabled={busy}>{busy ? 'सहेज रहे हैं…' : current ? 'बदलाव सहेजें' : 'Draft सहेजें'} ↗</button>{current && <button type="button" className="textbutton" onClick={() => { setCurrent(null); setValues(emptyValues(kind)); setFile(null); setClearImage(false); }}>रद्द करें</button>}</div>
     </form>

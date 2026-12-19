@@ -15,13 +15,15 @@ export async function GET() {
       .from('members')
       .select('id,full_name,unit_id,designation_id,state,district,tehsil,block,status,photo_path,public_directory,public_directory_consent,public_photo,public_photo_consent,created_at')
       .eq('status', 'approved')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
       .limit(1000),
     db
       .from('membership_applications')
       .select('id,full_name,assigned_unit_id,approval_stage,state,district,tehsil,block,status,photo_path,created_at')
       .eq('status', 'pending')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
       .limit(1000),
     db
       .from('designations')
@@ -64,6 +66,7 @@ export async function GET() {
       public_directory_consent: member.public_directory_consent === true,
       public_photo: member.public_photo === true,
       public_photo_consent: member.public_photo_consent === true,
+      created_at: member.created_at,
     });
   }
 
@@ -85,6 +88,7 @@ export async function GET() {
       unit_level: unit?.level ?? null,
       has_photo: Boolean(app.photo_path),
       can_delete: await canReviewStage(db, actor, app),
+      created_at: app.created_at,
     });
   }
 
@@ -116,6 +120,38 @@ export async function PATCH(request: Request) {
   const memberId = typeof body.member_id === 'string' ? body.member_id : '';
   if (!UUID_PATTERN.test(memberId)) {
     return NextResponse.json({ error: 'सदस्य संदर्भ मान्य नहीं है।' }, { status: 400 });
+  }
+
+  if (body.action === 'remove_from_website') {
+    const { data: member, error: memberError } = await db.from('members')
+      .select('id,unit_id,status,public_directory,public_photo')
+      .eq('id', memberId).maybeSingle();
+    if (memberError) return NextResponse.json({ error: 'सदस्य की जाँच नहीं हो सकी।' }, { status: 503 });
+    if (!member || member.status !== 'approved') return NextResponse.json({ error: 'केवल स्वीकृत सदस्य वेबसाइट सूची से हटाए जा सकते हैं।' }, { status: 404 });
+    if (actor.role !== 'super_admin' && !await isUnitInScope(db, actor, member.unit_id)) {
+      return NextResponse.json({ error: 'यह सदस्य आपके संगठन क्षेत्र में नहीं है।' }, { status: 403 });
+    }
+    if (!member.public_directory && !member.public_photo) return NextResponse.json({ ok: true, public_directory: false, public_photo: false });
+
+    const { error: updateError } = await db.from('members').update({ public_directory: false, public_photo: false })
+      .eq('id', memberId).eq('status', 'approved');
+    if (updateError) return NextResponse.json({ error: 'सदस्य वेबसाइट सूची से नहीं हटे।' }, { status: 503 });
+    const { error: auditError } = await db.from('activity_logs').insert({
+      actor_id: actor.user.id,
+      org_unit_id: member.unit_id,
+      action: 'membership.website_listing_removed',
+      entity_type: 'members',
+      entity_id: memberId,
+      details: { previous_public_directory: member.public_directory === true, previous_public_photo: member.public_photo === true },
+    });
+    if (auditError) {
+      const { error: rollbackError } = await db.from('members')
+        .update({ public_directory: member.public_directory === true, public_photo: member.public_photo === true })
+        .eq('id', memberId).eq('status', 'approved');
+      if (rollbackError) return NextResponse.json({ error: 'Audit log विफल हुई और वेबसाइट स्थिति restore नहीं हो सकी। तकनीकी सहायता लें।' }, { status: 500 });
+      return NextResponse.json({ error: 'Audit log नहीं बनी; सदस्य की पुरानी वेबसाइट स्थिति restore कर दी गई।' }, { status: 503 });
+    }
+    return NextResponse.json({ ok: true, public_directory: false, public_photo: false }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
 
   const designationId = typeof body.designation_id === 'string' && body.designation_id

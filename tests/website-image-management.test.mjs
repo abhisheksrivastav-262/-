@@ -119,6 +119,34 @@ test('published image slots render on home and static pages; draft and archived 
   assert.match(layout, /footer_logo/);
 });
 
+test('new image slots keep the selected page, accept multiple content images, and render album covers with their album title', async () => {
+  const manager = await read('app/dashboard/[role]/content-manager.tsx');
+  const route = await read('app/api/admin/content/route.ts');
+  const helper = await read('app/site-image-slots.ts');
+  const grid = await read('app/site-image-slot-grid.tsx');
+  const gallery = await read('app/gallery-albums.tsx');
+  assert.match(manager, /page_slug: value, section_key: section, slot_key: slotKey/);
+  assert.match(manager, /img_\$\{normalizedPage\}_\$\{crypto\.randomUUID/);
+  assert.match(manager, /multiple=\{\(kind === 'gallery_images' \|\| \(kind === 'site_image_slots' && !current && values\.section_key === 'content'\)\)\}/);
+  assert.match(manager, /slot_key: imageSlotKey\(String\(values\.page_slug\), 'content'\)/);
+  assert.match(route, /site_image_slots: \['slot_key', 'page_slug'/);
+  assert.match(helper, /query = query\.eq\('page_slug', pageSlug\)/);
+  assert.match(helper, /\.range\(offset, offset \+ pageSize - 1\)/);
+  assert.match(grid, /item\.page_slug === page && item\.section_key === 'content'/);
+  assert.match(gallery, /album\.cover_path \? \[\{ id: `\$\{album\.id\}-cover`/);
+  assert.match(gallery, /hi=\{photos\[active\]\.caption \|\| photos\[active\]\.albumTitle\}/);
+});
+
+test('admin content dashboard has narrow-screen layout rules for navigation, forms, lists, and image library', async () => {
+  const css = await read('app/globals.css');
+  assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /\.dashboard-shell\{grid-template-columns:minmax\(0,1fr\);gap:8px\}/);
+  assert.match(css, /\.sidebar-links\{padding-right:84px/);
+  assert.match(css, /\.contentfields\{grid-template-columns:minmax\(0,1fr\);min-width:0\}/);
+  assert.match(css, /\.cmsitem-actions\{grid-column:1\/-1/);
+  assert.match(css, /\.image-library-controls\{grid-template-columns:minmax\(0,1fr\)\}/);
+});
+
 test('all rendered public page imagery comes from managed records or published image slots, with stable seeded slots for each static page banner', async () => {
   const sql = await read('supabase/migrations/202612180017_complete_public_image_management.sql');
   const publicFiles = [
@@ -158,7 +186,7 @@ test('media replacement and removal do not permanently delete storage while glob
   assert.match(manager, /SECURE_PERMANENT_DELETE_ENABLED = false|SECURE_PERMANENT_DELETE_ENABLED/);
   assert.match(media, /if \(!SECURE_ADMIN_DELETIONS_ENABLED\)/);
   assert.match(config, /SECURE_ADMIN_DELETIONS_ENABLED = false/);
-  assert.match(manager, /multiple=\{kind === 'gallery_images' && !current\}/);
+  assert.match(manager, /multiple=\{\(kind === 'gallery_images' \|\| \(kind === 'site_image_slots' && !current && values\.section_key === 'content'\)\)\}/);
   assert.match(manager, /तस्वीरें अपलोड और सहेजी जा रही हैं/);
   assert.match(manager, /तस्वीरें सहेजी गईं; अगली तस्वीर database में नहीं जुड़ी/);
 });

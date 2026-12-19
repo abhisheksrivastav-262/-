@@ -23,6 +23,7 @@ type PublicOfficeBearer = {
 };
 
 type StructureUnit = OrganizationUnit & { members: PublicOfficeBearer[] };
+type OfficeGroup = { designation: string; members: PublicOfficeBearer[] };
 
 export type PublicOrganizationStructure = {
   status: 'ready' | 'unavailable' | 'schema_missing';
@@ -54,6 +55,19 @@ function isRegionalOrLowerDesignation(name: string) {
 
 function isMissingConsentSchema(error: { code?: string } | null | undefined) {
   return error?.code === 'PGRST204' || error?.code === '42703';
+}
+
+function groupOfficersByDesignation(members: PublicOfficeBearer[]): OfficeGroup[] {
+  const groups = new Map<string, PublicOfficeBearer[]>();
+  for (const member of members) {
+    const group = groups.get(member.designation) || [];
+    group.push(member);
+    groups.set(member.designation, group);
+  }
+  return [...groups.entries()].map(([designation, officers]) => ({
+    designation,
+    members: officers,
+  }));
 }
 
 export async function loadPublicOrganizationStructure(): Promise<PublicOrganizationStructure> {
@@ -224,13 +238,18 @@ export function OrganizationStructure({ structure }: { structure: PublicOrganiza
               <h3>{unit.name}</h3>
               <small>{[unit.locality, unit.district, unit.state].filter(Boolean).join(' · ')}</small>
             </header>
-            {unit.members.length ? <div className="organization-officer-grid">
-              {unit.members.map((member) => <article className="organization-officer" key={member.id}>
-                {member.show_photo
-                  ? <img src={`/api/public/members/${member.id}/photo`} alt={`${member.full_name} की सार्वजनिक सहमति वाली फोटो`} loading="lazy"/>
-                  : <span className="organization-officer-placeholder" aria-hidden="true">॥</span>}
-                <div><h4>{member.full_name}</h4><p>{member.designation}</p></div>
-              </article>)}
+            {unit.members.length ? <div className="organization-designation-grid">
+              {groupOfficersByDesignation(unit.members).map((group) => <section className="organization-designation-column" key={group.designation}>
+                <header><h4>{group.designation}</h4><span>{group.members.length}</span></header>
+                <div className="organization-designation-members">
+                  {group.members.map((member) => <article className="organization-officer" key={member.id}>
+                    {member.show_photo
+                      ? <img src={`/api/public/members/${member.id}/photo`} alt={`${member.full_name} की सार्वजनिक सहमति वाली फोटो`} loading="lazy"/>
+                      : <span className="organization-officer-placeholder" aria-hidden="true">॥</span>}
+                    <div><h5>{member.full_name}</h5><p>{member.designation}</p></div>
+                  </article>)}
+                </div>
+              </section>)}
             </div> : <BilingualText as="p" className="organization-unit-empty" hi="इस इकाई के लिए सार्वजनिक सूची की सहमति वाले सक्रिय पदाधिकारी अभी उपलब्ध नहीं हैं।" en="No active office bearers with public directory consent are available for this unit."/>}
           </article>) : <div className="organization-empty"><strong><BilingualText hi="इस स्तर पर सक्रिय इकाई उपलब्ध नहीं" en="No active units at this level"/></strong><BilingualText as="p" hi="संगठन में सक्रिय इकाई जुड़ने पर यह स्तर अपने-आप अपडेट होगा।" en="This level will update automatically when an active organization unit is added."/></div>}
         </div>

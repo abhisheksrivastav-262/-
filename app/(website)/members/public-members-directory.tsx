@@ -11,6 +11,7 @@ import {
 
 export type PublicDirectoryMember = DirectoryFilterableItem & {
   show_photo: boolean;
+  serial_number: number;
 };
 
 export function PublicMembersDirectory({ members }: { members: PublicDirectoryMember[] }) {
@@ -27,12 +28,12 @@ export function PublicMembersDirectory({ members }: { members: PublicDirectoryMe
     />
 
     {filtered.length ? <div className="public-member-grid">
-      {filtered.map((member, index) => <article className="public-member-card" key={member.id}>
+      {filtered.map((member) => <article className="public-member-card" key={member.id}>
         {member.show_photo
           ? <img className="passport-photo" src={`/api/public/members/${member.id}/photo`} alt={`${member.full_name} की सहमति से प्रकाशित फोटो`} loading="lazy"/>
           : <div className="public-member-avatar passport-photo-placeholder" aria-hidden="true">॥</div>}
         <div>
-          <span className="member-serial-badge">क्रमांक #{index + 1}</span>
+          <span className="member-serial-badge">क्रमांक #{member.serial_number}</span>
           <h2>{member.full_name}</h2>
           <p>{member.designation_name || 'समिति सदस्य'}</p>
         </div>

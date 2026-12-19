@@ -18,6 +18,7 @@ type WebsiteMember = DirectoryFilterableItem & {
   public_directory_consent: boolean;
   public_photo: boolean;
   public_photo_consent: boolean;
+  public_serial_number: number | null;
 };
 
 type PendingApplicant = DirectoryFilterableItem & {
@@ -122,15 +123,7 @@ export function WebsiteMembersManager() {
         setMessage(result.error || 'वेबसाइट स्थिति अपडेट नहीं हुई।');
         return;
       }
-      setMembers((current) => current.map((item) => item.id === member.id
-        ? {
-            ...item,
-            public_directory: result.public_directory,
-            public_photo: result.public_photo,
-            public_directory_consent: result.public_directory_consent,
-            public_photo_consent: result.public_photo_consent,
-          }
-        : item));
+      await load();
       setMessage(`“${member.full_name}” की सार्वजनिक वेबसाइट स्थिति अपडेट हुई।`);
     } catch {
       setMessage('वेबसाइट स्थिति अपडेट नहीं हुई।');
@@ -186,8 +179,6 @@ export function WebsiteMembersManager() {
     .slice().sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id));
   const filteredHiddenMembers = filterDirectoryItems(members.filter((member) => !member.public_directory), filter)
     .slice().sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id));
-  const chronologicalPublicMembers = members.filter((member) => member.public_directory)
-    .slice().sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id));
   const filteredApplicants = filterDirectoryItems(pendingApplicants, filter)
     .slice().sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id));
   const chronologicalApplicants = pendingApplicants.slice()
@@ -218,7 +209,6 @@ export function WebsiteMembersManager() {
       <h3>वेबसाइट पर दिख रहे स्वीकृत सदस्य ({filteredMembers.length})</h3>
       {filteredMembers.length ? <div className="website-members-grid">
         {filteredMembers.map((member) => {
-          const serialNumber = chronologicalPublicMembers.findIndex((item) => item.id === member.id) + 1;
           const isEditing = editingId === member.id;
           return <article className="website-member-card" key={member.id}>
             <div className="website-member-top">
@@ -226,7 +216,7 @@ export function WebsiteMembersManager() {
                 ? <img className="passport-photo" src={`/api/admin/members/${member.id}/photo`} alt={member.full_name} loading="lazy"/>
                 : <div className="passport-photo-placeholder" aria-hidden="true">॥</div>}
               <div className="website-member-identity">
-                <span className="member-serial-badge">सदस्यता क्रमांक #{serialNumber}</span>
+                <span className="member-serial-badge">{member.public_serial_number ? `सदस्यता क्रमांक #${member.public_serial_number}` : 'सार्वजनिक क्रमांक उपलब्ध नहीं'}</span>
                 <h4>{member.full_name}</h4>
                 <p className="website-member-designation">{member.designation_name || 'समिति सदस्य'}</p>
                 <div className="website-member-toggles">

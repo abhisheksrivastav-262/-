@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 type MemberRow = {
   id: string;
+  created_at: string;
   full_name: string;
   user_id: string | null;
   state: string | null;
@@ -32,13 +33,13 @@ async function loadMembers(): Promise<PublicDirectoryMember[]> {
   try {
     const today = new Date().toISOString().slice(0, 10);
     const { data, error } = await db.from('members')
-      .select('id,user_id,full_name,state,district,tehsil,block,public_directory_consent,public_directory,public_photo_consent,public_photo,photo_path,valid_until,unit:organizational_units(id,name,level,state,district,locality),designation:designations(id,name)')
+      .select('id,user_id,full_name,created_at,state,district,tehsil,block,public_directory_consent,public_directory,public_photo_consent,public_photo,photo_path,valid_until,unit:organizational_units(id,name,level,state,district,locality),designation:designations(id,name)')
       .eq('status', 'approved')
       .eq('public_directory_consent', true)
       .eq('public_directory', true)
       .or(`valid_until.is.null,valid_until.gte.${today}`)
-      .order('approved_at', { ascending: true })
-      .order('full_name', { ascending: true })
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
       .limit(1000);
     if (error) return [];
     const rows = (data || []) as unknown as MemberRow[];
@@ -56,8 +57,11 @@ async function loadMembers(): Promise<PublicDirectoryMember[]> {
       });
     }
 
-    return activeRows.map((member) => ({
+    const serialById = new Map(activeRows.map((member, index) => [member.id, index + 1]));
+    return activeRows.slice().reverse().map((member) => ({
       id: member.id,
+      serial_number: serialById.get(member.id)!,
+      created_at: member.created_at,
       full_name: member.full_name,
       designation_id: member.designation?.id || null,
       designation_name: member.designation?.name || null,

@@ -13,7 +13,7 @@ export async function GET() {
   const [membersResult, appsResult, designationsResult, unitsResult] = await Promise.all([
     db
       .from('members')
-      .select('id,full_name,unit_id,designation_id,state,district,tehsil,block,status,photo_path,public_directory,public_directory_consent,public_photo,public_photo_consent,created_at')
+      .select('id,user_id,full_name,unit_id,designation_id,state,district,tehsil,block,status,photo_path,public_directory,public_directory_consent,public_photo,public_photo_consent,valid_until,created_at')
       .eq('status', 'approved')
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
@@ -42,6 +42,27 @@ export async function GET() {
     return NextResponse.json({ error: 'वेबसाइट सदस्य सूची लोड नहीं हुई।' }, { status: 503 });
   }
 
+  const today = new Date().toISOString().slice(0, 10);
+  const eligiblePublicMembers = (membersResult.data || []).filter((member) =>
+    member.public_directory === true
+      && member.public_directory_consent === true
+      && (!member.valid_until || member.valid_until >= today));
+  const profileIds = [...new Set(eligiblePublicMembers.map((member) => member.user_id).filter((id): id is string => Boolean(id)))];
+  const profilesResult = profileIds.length
+    ? await db.from('profiles').select('id,is_active,account_status').in('id', profileIds)
+    : { data: [], error: null };
+  if (profilesResult.error) return NextResponse.json({ error: 'सार्वजनिक सदस्य क्रमांक की पुष्टि नहीं हो सकी।' }, { status: 503 });
+  const profileMap = new Map((profilesResult.data || []).map((profile) => [profile.id, profile]));
+  const publicSerials = new Map(eligiblePublicMembers
+    .filter((member) => {
+      if (!member.user_id) return true;
+      const profile = profileMap.get(member.user_id);
+      return profile?.is_active === true && profile.account_status === 'active';
+    })
+    .slice()
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id))
+    .map((member, index) => [member.id, index + 1]));
+
   const designationMap = new Map((designationsResult.data || []).map((d) => [d.id, d.name]));
   const unitMap = new Map((unitsResult.data || []).map((u) => [u.id, u]));
 
@@ -66,6 +87,7 @@ export async function GET() {
       public_directory_consent: member.public_directory_consent === true,
       public_photo: member.public_photo === true,
       public_photo_consent: member.public_photo_consent === true,
+      public_serial_number: publicSerials.get(member.id) || null,
       created_at: member.created_at,
     });
   }

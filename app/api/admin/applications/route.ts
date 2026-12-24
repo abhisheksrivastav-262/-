@@ -326,11 +326,46 @@ export async function POST(request: Request) {
   if (targetUser) {
     const [{ data: roleRows, error: roleError }, { data: member, error: memberError }] = await Promise.all([
       db.from('user_roles').select('role').eq('user_id', targetUser.id),
-      db.from('members').select('id').eq('user_id', targetUser.id).maybeSingle(),
+      db.from('members').select('id,user_id,email,status,membership_no').eq('user_id', targetUser.id).maybeSingle(),
     ]);
     if (roleError || memberError) return NextResponse.json({ error: 'मौजूदा खाते की सुरक्षा जाँच नहीं हो सकी।' }, { status: 503 });
     const existingRoles = (roleRows || []).map((row) => row.role);
-    if (member || existingRoles.some((role) => role !== 'member') || targetUser.banned_until) {
+    if (member) {
+      if (actor.role !== 'super_admin') {
+        return NextResponse.json({ error: 'पहले से स्वीकृत सदस्य खाते से आवेदन जोड़ने का अधिकार केवल Super Admin को है। मौजूदा भूमिका नहीं बदली गई।' }, { status: 403 });
+      }
+      if (member.status !== 'approved' || member.user_id !== targetUser.id || !member.email
+        || member.email.trim().toLowerCase() !== String(app.email || '').trim().toLowerCase()) {
+        return NextResponse.json({ error: 'ईमेल से जुड़ा सदस्य रिकॉर्ड स्पष्ट रूप से मेल नहीं खाता। भूमिका और सदस्यता रिकॉर्ड नहीं बदले गए; Admin से जाँच कराएँ।' }, { status: 409 });
+      }
+      if (targetUser.banned_until) {
+        return NextResponse.json({ error: 'इस खाते पर प्रतिबंध है। Admin से जाँच कराएँ; भूमिका नहीं बदली गई।' }, { status: 409 });
+      }
+      const { data: linkedMemberId, error: linkError } = await db.rpc('approve_application_for_existing_member_with_details', {
+        p_application_id: id,
+        p_actor_id: actor.user.id,
+        p_unit_id: unitId,
+        p_designation_id: designationId,
+      });
+      if (linkError || !linkedMemberId) {
+        const migrationMissing = linkError?.code === 'PGRST202' || linkError?.code === '42883';
+        return NextResponse.json({ error: migrationMissing
+          ? 'मौजूदा स्वीकृत सदस्य से आवेदन जोड़ने की सुरक्षित सेवा तैयार नहीं है। Migration 020 लागू और सत्यापित होने के बाद फिर प्रयास करें; आवेदन अभी लंबित है।'
+          : linkError?.message?.includes('Requested membership number differs')
+            ? 'आवेदन में दिया सदस्यता क्रमांक मौजूदा सदस्य के क्रमांक से अलग है। आवेदन का क्रमांक खाली करें या Admin से जाँच कराएँ; मौजूदा क्रमांक नहीं बदला गया।'
+            : 'मौजूदा स्वीकृत सदस्य से आवेदन नहीं जुड़ा। आवेदन लंबित और खाता भूमिका अपरिवर्तित है; Admin database जाँच करें।',
+        }, { status: migrationMissing ? 503 : 409 });
+      }
+      await db.from('notifications').insert({
+        user_id: targetUser.id,
+        title: 'सदस्यता आवेदन स्वीकृत',
+        body: 'आपका आवेदन मौजूदा सदस्य रिकॉर्ड से जोड़ा गया है। आपके खाते की भूमिका नहीं बदली गई।',
+        channel: 'in_app',
+        delivery_status: 'queued',
+      });
+      return NextResponse.json({ ok: true, member_id: linkedMemberId, linked_existing_member: true }, { status: 200 });
+    }
+    if (existingRoles.some((role) => role !== 'member') || targetUser.banned_until) {
       return NextResponse.json({ error: 'इस ईमेल का दूसरा सक्रिय/विशेषाधिकार वाला खाता है। Admin से जाँच कराएँ; भूमिका नहीं बदली गई।' }, { status: 409 });
     }
   } else {

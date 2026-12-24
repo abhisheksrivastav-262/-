@@ -14,6 +14,22 @@ export type PublicDirectoryMember = DirectoryFilterableItem & {
   serial_number: number;
 };
 
+function PublicMemberPhoto({ member }: { member: PublicDirectoryMember }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!member.show_photo || failed) {
+    return <div className="public-member-avatar passport-photo-placeholder" role="img" aria-label={`${member.full_name}: फोटो उपलब्ध नहीं`}>॥</div>;
+  }
+
+  return <img
+    className="passport-photo"
+    src={`/api/public/members/${member.id}/photo`}
+    alt={`${member.full_name} की सहमति से प्रकाशित फोटो`}
+    loading="lazy"
+    onError={() => setFailed(true)}
+  />;
+}
+
 export function PublicMembersDirectory({ members }: { members: PublicDirectoryMember[] }) {
   const [filter, setFilter] = useState<DirectoryFilterState>(EMPTY_DIRECTORY_FILTER);
   const filtered = filterDirectoryItems(members, filter);
@@ -29,9 +45,7 @@ export function PublicMembersDirectory({ members }: { members: PublicDirectoryMe
 
     {filtered.length ? <div className="public-member-grid">
       {filtered.map((member) => <article className="public-member-card" key={member.id}>
-        {member.show_photo
-          ? <img className="passport-photo" src={`/api/public/members/${member.id}/photo`} alt={`${member.full_name} की सहमति से प्रकाशित फोटो`} loading="lazy"/>
-          : <div className="public-member-avatar passport-photo-placeholder" aria-hidden="true">॥</div>}
+        <PublicMemberPhoto member={member}/>
         <div>
           <span className="member-serial-badge">क्रमांक #{member.serial_number}</span>
           <h2>{member.full_name}</h2>

@@ -289,7 +289,11 @@ export function ApplicationManager() {
         setLastApprovedMemberId(result.member_id);
       }
       await load();
-      setMessage(action === 'approve' ? 'आवेदन स्वीकृत हो गया और सदस्य Digital ID Card सूची में जुड़ गया।' : 'आवेदन कार्य पूरा हुआ।');
+      setMessage(action === 'approve'
+        ? result.linked_existing_member
+          ? 'आवेदन मौजूदा स्वीकृत सदस्य रिकॉर्ड से जुड़ गया। खाते की भूमिका नहीं बदली; उपलब्ध सहमति वाली फोटो और विवरण अपडेट हुए। Digital ID Card उसी सदस्य रिकॉर्ड में उपलब्ध है।'
+          : 'आवेदन स्वीकृत हो गया और सदस्य Digital ID Card सूची में जुड़ गया।'
+        : 'आवेदन कार्य पूरा हुआ।');
     } catch {
       setMessage('आवेदन अपडेट नहीं हुआ। कृपया फिर से प्रयास करें।');
     } finally {

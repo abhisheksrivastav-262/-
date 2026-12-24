@@ -44,7 +44,7 @@ export function ReferendumManager() {
       return <article className="referendum-submission" key={item.id}>
         <header><span className={`referendum-vote referendum-vote-${response.choice === 'सहमत' ? 'agree' : response.choice === 'असहमत' ? 'disagree' : 'comment'}`}>{response.choice}</span><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('hi-IN')}</time></header>
         <h3>{response.proposal}</h3><p className="referendum-submission-details">{response.details}</p>
-        <footer><b>{item.name}</b><a href={`tel:${item.mobile}`}>{item.mobile}</a><span>स्थिति: {item.status}</span></footer>
+        <footer><b>{item.name}</b><span>सदस्यता ID / पूर्व संपर्क: {item.mobile}</span><span>स्थिति: {item.status}</span></footer>
       </article>;
     })}</div> : <div className="referendum-admin-empty">अभी कोई जनमत प्रतिक्रिया नहीं आई है।</div>}
   </section>;

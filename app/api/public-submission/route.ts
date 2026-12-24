@@ -263,23 +263,36 @@ export async function POST(request: Request) {
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: 'अमान्य अनुरोध। कृपया विवरण जाँचें।' }, { status: 400 }); }
   if (body?.kind === 'referendum') {
-    const name = String(body.name || '').trim();
-    const phone = String(body.phone || '').trim();
+    const membershipNo = String(body.membership_no || '').trim();
     const proposal = String(body.proposal || '').trim();
     const choice = String(body.choice || '').trim();
     const details = String(body.details || '').trim();
     const validChoices = ['सहमत', 'असहमत', 'आपत्ति', 'सुझाव'];
-    if (name.length < 2 || name.length > 120 || !/^[0-9+ ()-]{8,20}$/.test(phone)
+    if (!/^[A-Za-z0-9][A-Za-z0-9/-]{2,39}$/.test(membershipNo)
       || proposal.length < 5 || proposal.length > 500 || !validChoices.includes(choice)
       || details.length < 2 || details.length > 3000) {
-      return NextResponse.json({ error: 'कृपया नाम, सही मोबाइल, प्रस्ताव, मत और अपना विवरण जाँचें।' }, { status: 400 });
+      return NextResponse.json({ error: 'कृपया सदस्यता ID, प्रस्ताव, मत और अपना विवरण जाँचें।' }, { status: 400 });
     }
     try {
-      const db = createClient();
+      const db = createServiceClient();
       if (!db) return NextResponse.json({ error: 'जनमत सेवा कॉन्फ़िगर नहीं है। कृपया बाद में प्रयास करें।' }, { status: 503 });
+      const { data: member, error: memberError } = await db.from('members')
+        .select('id,user_id,full_name,status,valid_until,membership_no')
+        .eq('membership_no', membershipNo).maybeSingle();
+      if (memberError) return NextResponse.json({ error: 'सदस्यता की जाँच उपलब्ध नहीं है।' }, { status: 503 });
+      if (!member || !member.user_id || member.status !== 'approved'
+        || (member.valid_until && member.valid_until < new Date().toISOString().slice(0, 10))) {
+        return NextResponse.json({ error: 'मान्य सक्रिय सदस्यता ID दर्ज करें।' }, { status: 403 });
+      }
+      const { data: profile, error: profileError } = await db.from('profiles')
+        .select('is_active,account_status').eq('id', member.user_id).maybeSingle();
+      if (profileError) return NextResponse.json({ error: 'सदस्यता की जाँच उपलब्ध नहीं है।' }, { status: 503 });
+      if (!profile?.is_active || profile.account_status !== 'active') {
+        return NextResponse.json({ error: 'मान्य सक्रिय सदस्यता ID दर्ज करें।' }, { status: 403 });
+      }
       const message = `प्रस्ताव:\n${proposal}\n\nमत:\n${choice}\n\nविवरण:\n${details}`;
       const result = await db.from('contact_enquiries').insert({
-        name, mobile: phone, email: null, subject: 'जनमत संग्रह प्रस्ताव', message, status: 'new',
+        name: member.full_name, mobile: member.membership_no, email: null, subject: 'जनमत संग्रह प्रस्ताव', message, status: 'new',
       });
       if (result.error) {
         console.error('Referendum submission failed:', result.error.code);

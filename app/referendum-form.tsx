@@ -22,8 +22,7 @@ export function ReferendumForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           kind: 'referendum',
-          name: String(form.get('name') || ''),
-          phone: String(form.get('phone') || ''),
+          membership_no: String(form.get('membership_no') || ''),
           proposal: String(form.get('proposal') || ''),
           choice,
           details: String(form.get('details') || ''),
@@ -46,13 +45,12 @@ export function ReferendumForm() {
   return <form className="referendum-form" onSubmit={(event) => void submit(event)}>
     <header><span className="eyebrow dark">अपना अभिमत दर्ज करें</span><h2>जनमत संग्रह प्रस्ताव</h2><p>प्रस्ताव और अपनी प्रतिक्रिया साफ़ शब्दों में लिखें। सभी फ़ील्ड आवश्यक हैं।</p></header>
     <div className="referendum-fields">
-      <label>आपका नाम<input name="name" autoComplete="name" minLength={2} maxLength={120} required/></label>
-      <label>मोबाइल नंबर<input name="phone" type="tel" inputMode="tel" autoComplete="tel" pattern="[0-9+ ()-]{8,20}" minLength={8} maxLength={20} required/></label>
+      <label className="referendum-wide">सदस्यता ID क्रमांक<input name="membership_no" autoCapitalize="characters" autoComplete="off" minLength={3} maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9/-]{2,39}" required placeholder="जैसे ABVDS-2026-000013"/></label>
       <label className="referendum-wide">जनमत संग्रह का प्रस्ताव<textarea name="proposal" rows={3} minLength={5} maxLength={500} required placeholder="जिस प्रस्ताव पर आप अपना मत दे रहे हैं, उसे लिखें"/></label>
       <fieldset className="referendum-choice-fieldset"><legend>आपका मत</legend><div className="referendum-choice-grid">{choices.map((item) => <label className={choice === item ? 'referendum-choice selected' : 'referendum-choice'} key={item}><input type="radio" name="choice" value={item} checked={choice === item} onChange={() => setChoice(item)} required/><span>{item}</span></label>)}</div></fieldset>
       <label className="referendum-wide">आपत्ति / सुझाव / अभिमत<textarea name="details" rows={5} minLength={2} maxLength={3000} required placeholder="अपने मत का कारण, आपत्ति या सुझाव लिखें"/></label>
     </div>
-    <p className="referendum-privacy">आपका नाम और मोबाइल नंबर आपके अभिमत के साथ समिति के Admin panel में दिखेगा, ताकि समिति प्रतिक्रिया की समीक्षा कर सके।</p>
+    <p className="referendum-privacy">केवल स्वीकृत और सक्रिय सदस्यता ID से भेजा गया अभिमत Admin panel में पहुँचेगा। सदस्य का नाम ID रिकॉर्ड से लिया जाएगा।</p>
     <button className="button gold" type="submit" disabled={busy || !choice}>{busy ? 'जमा हो रहा है…' : 'अपना मत जमा करें ↗'}</button>
     {message && <p className={success ? 'referendum-status success' : 'referendum-status error'} role={success ? 'status' : 'alert'}>{message}</p>}
   </form>;

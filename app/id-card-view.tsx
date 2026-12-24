@@ -80,7 +80,7 @@ export function MembershipIDCard({ card, canReissue = false, onClose, onReissued
         <button className="button outline darkoutline" type="button" onClick={printCard}>प्रिंट करें</button>
         {onClose && <button className="member-card-close" type="button" onClick={onClose} aria-label="बंद करें">×</button>}
       </div>
-      <small className="member-card-print-hint">PDF के लिए print dialog में “Save as PDF” चुनें। Front और back अलग पृष्ठों पर हैं।</small>
+      <small className="member-card-print-hint">PDF या प्रिंट के लिए “Save as PDF” चुनें। Front और back एक ही landscape पेज पर साथ में होंगे।</small>
       {message && <small className="member-card-action-message" role="status">{message}</small>}
     </div>
 
@@ -248,7 +248,7 @@ export function ApplicantIDCardPreview({ application, photoUrl, designation, onC
             <button className="button outline darkoutline" type="button" onClick={printPreview}>प्रिंट करें</button>
             <button className="member-card-close" type="button" onClick={onClose} aria-label="बंद करें">×</button>
           </div>
-          <small className="member-card-print-hint">Print dialog में “Save as PDF” चुनें; फिर PDF WhatsApp में attach करें। यह आवेदन preview है, Membership ID नहीं; इसमें सदस्यता संख्या या QR verification नहीं है।</small>
+          <small className="member-card-print-hint">“Save as PDF” चुनें; front और back एक landscape पेज पर साथ आएँगे। यह आवेदन preview है, आधिकारिक Membership ID नहीं।</small>
         </div>
         <div className="member-id-card-pair">
           <article className="member-id-card-side member-id-card-front">

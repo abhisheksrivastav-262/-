@@ -262,6 +262,35 @@ export async function POST(request: Request) {
   let body: any;
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: 'अमान्य अनुरोध। कृपया विवरण जाँचें।' }, { status: 400 }); }
+  if (body?.kind === 'referendum') {
+    const name = String(body.name || '').trim();
+    const phone = String(body.phone || '').trim();
+    const proposal = String(body.proposal || '').trim();
+    const choice = String(body.choice || '').trim();
+    const details = String(body.details || '').trim();
+    const validChoices = ['सहमत', 'असहमत', 'आपत्ति', 'सुझाव'];
+    if (name.length < 2 || name.length > 120 || !/^[0-9+ ()-]{8,20}$/.test(phone)
+      || proposal.length < 5 || proposal.length > 500 || !validChoices.includes(choice)
+      || details.length < 2 || details.length > 3000) {
+      return NextResponse.json({ error: 'कृपया नाम, सही मोबाइल, प्रस्ताव, मत और अपना विवरण जाँचें।' }, { status: 400 });
+    }
+    try {
+      const db = createClient();
+      if (!db) return NextResponse.json({ error: 'जनमत सेवा कॉन्फ़िगर नहीं है। कृपया बाद में प्रयास करें।' }, { status: 503 });
+      const message = `प्रस्ताव:\n${proposal}\n\nमत:\n${choice}\n\nविवरण:\n${details}`;
+      const result = await db.from('contact_enquiries').insert({
+        name, mobile: phone, email: null, subject: 'जनमत संग्रह प्रस्ताव', message, status: 'new',
+      });
+      if (result.error) {
+        console.error('Referendum submission failed:', result.error.code);
+        return NextResponse.json({ error: 'आपका मत जमा नहीं हो सका। कृपया बाद में प्रयास करें।' }, { status: 503 });
+      }
+      return NextResponse.json({ ok: true }, { status: 201 });
+    } catch (error) {
+      console.error('Referendum submission handler failed:', error instanceof Error ? error.name : 'request_error');
+      return NextResponse.json({ error: 'आपका मत जमा नहीं हो सका। कृपया बाद में प्रयास करें।' }, { status: 503 });
+    }
+  }
   if (body?.kind !== 'contact') return NextResponse.json({ error: 'अमान्य अनुरोध।' }, { status: 400 });
   const name = String(body.name || '').trim();
   const phone = String(body.phone || '').trim();

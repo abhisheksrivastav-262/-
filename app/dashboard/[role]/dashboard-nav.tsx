@@ -21,6 +21,9 @@ export function DashboardNav({ role, email }: { role: AppRole; email: string }) 
       { id: 'id-cards', label: 'Digital ID Cards', href: role === 'member' ? `${base}/id-card` : `${base}/id-cards`, icon: '▣' },
     ] : []),
     ...(['super_admin', 'admin'].includes(role) ? [
+      { id: 'appointment-letters', label: 'नियुक्ति पत्र', href: `${base}/appointment-letters`, icon: '✉' },
+    ] : []),
+    ...(['super_admin', 'admin'].includes(role) ? [
       { id: 'website-members', label: 'वेबसाइट सदस्य', href: `${base}/website-members`, icon: '🪪' },
       { id: 'organization', label: 'संगठन संरचना', href: `${base}/organization`, icon: '⌘' },
     ] : []),
@@ -28,6 +31,7 @@ export function DashboardNav({ role, email }: { role: AppRole; email: string }) 
       { id: 'images', label: 'Website Images', href: `${base}/images`, icon: '▧' },
       { id: 'website-content', label: 'वेबसाइट सामग्री', href: `${base}/website-content`, icon: '✎' },
       { id: 'social-media', label: 'सोशल मीडिया / वीडियो', href: `${base}/social-media`, icon: '▶' },
+      { id: 'referendum', label: 'जनमत संग्रह प्रस्ताव', href: `${base}/referendum`, icon: '☷' },
     ] : []),
   ];
 

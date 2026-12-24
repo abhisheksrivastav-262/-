@@ -32,6 +32,42 @@ function statusClass(status: PublicMembershipStatus) {
   return `member-card-status status-${status.toLowerCase()}`;
 }
 
+function printCardElement(element: HTMLElement, title: string) {
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    document.body.classList.add('printing-member-id-card');
+    window.addEventListener('afterprint', () => document.body.classList.remove('printing-member-id-card'), { once: true });
+    window.print();
+    return;
+  }
+
+  const cardContent = element.querySelector<HTMLElement>('.member-id-card-pair') || element;
+  const printStyles = `<style>
+    @page{size:175.2mm 54mm;margin:0}
+    *{box-sizing:border-box}html,body{width:175.2mm;height:54mm;min-width:0;margin:0;padding:0;background:#fff;color:#142f46;font-family:Arial,"Noto Serif Devanagari",serif}
+    body{display:grid;place-items:center;overflow:hidden}.member-id-card-pair{display:grid;grid-template-columns:85.6mm 85.6mm;gap:4mm;align-items:center;justify-content:center;width:175.2mm;height:54mm;margin:0}
+    .member-id-card-side{position:relative;isolation:isolate;overflow:hidden;width:85.6mm;height:54mm;margin:0;border:1px solid #d6dce0;border-top:1mm solid #d58a3a;border-radius:2mm;background:#fff;box-shadow:0 1mm 3mm #112a3c25;font-family:Arial,"Noto Serif Devanagari",serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .member-id-card-side:after{position:absolute;z-index:-1;right:-14mm;bottom:-27mm;width:55mm;height:55mm;border:1px solid #d8af7052;border-radius:50%;content:""}
+    .member-id-card-front{display:grid;grid-template-rows:27% 1fr 8%}.member-card-header{display:flex;align-items:center;gap:2mm;padding:1.5mm 3mm;background:linear-gradient(105deg,#102a42,#1b415b);color:#fff}.member-card-header>img{flex:0 0 auto;width:9mm;height:9mm;border:1px solid #d8af70;border-radius:50%;background:#fff}.member-card-header>div{display:grid;min-width:0;line-height:1.2}.member-card-header b{font-size:2.7mm;font-weight:600}.member-card-header small{margin-top:.5mm;color:#e9c37e;font-size:2mm}.member-card-front-label{align-self:flex-start;margin-left:auto;padding:1mm 1.5mm;border:1px solid #e6bd7b8c;color:#f2d6a5;font-size:1.8mm;white-space:nowrap}
+    .member-card-front-body{display:grid;grid-template-columns:25% 1fr;gap:3mm;min-height:0;padding:2mm 3mm 1mm;align-items:center}.member-card-photo{width:100%;height:94%;overflow:hidden;border:1px solid #e6e1d7;background:#f3f0e8}.member-card-photo>img{display:block;width:100%;height:100%;object-fit:cover}.member-card-photo-fallback{display:grid;width:100%;height:100%;place-content:center;justify-items:center;color:#8b7753}.member-card-photo-fallback span{font-size:8mm}.member-card-photo-fallback small{font-size:2mm}.member-card-person{min-width:0}.member-card-person h2{overflow:hidden;margin:1mm 0;color:#132f50;font-family:Georgia,"Noto Serif Devanagari",serif;font-size:4mm;font-weight:600;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}.member-card-number-panel{display:grid;gap:.5mm;width:max-content;max-width:100%;padding:1mm 2mm;border-left:1mm solid #c87932;background:#fbf4e8}.member-card-number-label{margin:0;color:#73818a;font-size:1.7mm;letter-spacing:.1mm}.member-card-number{color:#a45b27;font-size:2.7mm;letter-spacing:.1mm}.member-card-fields{display:grid;grid-template-columns:1fr 1fr;gap:1mm 2mm;margin-top:1.5mm}.member-card-fields p,.member-card-back-details p{display:grid;gap:.4mm;min-width:0;margin:0}.member-card-fields p:first-child{grid-column:1/-1}.member-card-fields small,.member-card-back-details small{color:#75828a;font-size:1.7mm;text-transform:uppercase}.member-card-fields b,.member-card-back-details b{overflow:hidden;color:#253c4c;font-size:2mm;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+    .member-card-front-footer{display:flex;align-items:center;justify-content:space-between;gap:2mm;padding:0 3mm;background:#f4f0e7;color:#65737d;font-size:1.8mm}.member-card-status{display:inline-flex;align-items:center;gap:1mm;width:max-content;padding:.7mm 1.5mm;border:1px solid #d8e9db;background:#f0f7f1;color:#27623b;font-size:2mm}.member-card-status i{width:1.5mm;height:1.5mm;border-radius:50%;background:currentColor}.status-suspended{border-color:#f0d1a7;background:#fff7e8;color:#905719}.status-inactive{border-color:#e5d8bc;background:#f7f3e9;color:#716044}.status-invalid{border-color:#edc6c1;background:#fff1ef;color:#9b3d36}.member-card-person>.member-card-status{padding:.6mm 1.2mm;font-size:1.8mm}
+    .member-id-card-back{display:grid;grid-template-rows:22% 1fr auto 9%;padding:0 3mm 1.5mm;background:linear-gradient(135deg,#fff 0%,#fff 60%,#f5f1e8 100%)}.member-card-back-header{display:flex;align-items:center;justify-content:space-between;margin:0 -3mm;padding:1.5mm 3mm;background:#112c43;color:#fff}.member-card-back-header>div{display:grid;gap:.5mm}.member-card-back-header b{font-size:2.8mm;font-weight:600}.member-card-back-header small{color:#e5c38e;font-size:1.8mm}.member-card-back-header>span{color:#e5c38e;font-size:2.5mm;font-weight:700;letter-spacing:.4mm}.member-card-back-body{display:grid;grid-template-columns:35% 1fr;gap:2mm;align-items:center;padding:.5mm 0}.member-card-qr{display:grid;place-items:center;width:100%;aspect-ratio:1;padding:1mm;border:1px solid #e4dfd3;background:#fff}.member-card-qr img,.member-card-qr svg{display:block;width:100%;height:100%;object-fit:contain}.member-card-back-details{display:grid;gap:1mm}.member-card-back-details .member-card-status{padding:.5mm 1mm;font-size:1.8mm}.member-card-verify-url{overflow-wrap:anywhere;margin-top:.3mm;color:#72808b;font-size:1.7mm;line-height:1.3}.member-card-back-note{padding:1mm 1.5mm;border-left:.6mm solid #d58a3a;background:#f8f5ed;color:#697680;font-size:1.7mm;line-height:1.5}.member-card-back-footer{display:flex;align-items:flex-end;justify-content:space-between;gap:2mm;color:#445d6d;font-size:1.8mm;font-weight:600}.member-card-back-footer span:last-child{font-family:Arial,sans-serif;font-size:1.7mm}
+  </style>`;
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${window.location.origin}/"><title>${title.replace(/[<&>]/g, '')}</title>${printStyles}</head><body></body></html>`);
+  printWindow.document.close();
+  printWindow.document.body.appendChild(printWindow.document.importNode(cardContent, true));
+
+  const runPrint = async () => {
+    await Promise.all(Array.from(printWindow.document.images).map((image) => image.decode().catch(() => undefined)));
+    await printWindow.document.fonts?.ready;
+    printWindow.focus();
+    window.setTimeout(() => printWindow.print(), 250);
+  };
+  if (printWindow.document.readyState === 'complete') void runPrint();
+  else printWindow.addEventListener('load', () => { void runPrint(); }, { once: true });
+}
+
 export function MembershipIDCard({ card, canReissue = false, onClose, onReissued }: {
   card: MembershipCard;
   canReissue?: boolean;
@@ -46,12 +82,9 @@ export function MembershipIDCard({ card, canReissue = false, onClose, onReissued
   }, [card.qr_image_url]);
 
   function printCard() {
-    const oldTitle = document.title;
     const safeNumber = card.membership_no.replace(/[^a-z0-9-]/gi, '-');
-    document.title = `ABVDS-ID-${safeNumber}`;
-    const restore = () => { document.title = oldTitle; };
-    window.addEventListener('afterprint', restore, { once: true });
-    window.print();
+    const cardElement = document.querySelector<HTMLElement>('.member-id-card-printable');
+    if (cardElement) printCardElement(cardElement, `ABVDS-ID-${safeNumber}`);
   }
 
   async function reissueCard() {
@@ -229,10 +262,8 @@ export function ApplicantIDCardPreview({ application, photoUrl, designation, onC
   onClose: () => void;
 }) {
   function printPreview() {
-    const oldTitle = document.title;
-    document.title = `ABVDS-APPLICATION-${application.application_reference}`;
-    window.addEventListener('afterprint', () => { document.title = oldTitle; }, { once: true });
-    window.print();
+    const previewElement = document.querySelector<HTMLElement>('.application-id-card-preview');
+    if (previewElement) printCardElement(previewElement, `ABVDS-APPLICATION-${application.application_reference}`);
   }
 
   const address = [application.address_line1, application.address_line2, application.block, application.tehsil, application.district, application.state, application.pincode]

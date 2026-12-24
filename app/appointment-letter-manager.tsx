@@ -100,7 +100,7 @@ export function AppointmentLetterManager() {
             <div className="appointment-letter-voluntary"><b>विशेष:</b><span>यह नियुक्ति अवैतनिक एवं स्वैच्छिक है। यह सेवा धर्म, समाज और राष्ट्रहित में समर्पित भाव से अपेक्षित है।</span></div>
             <div className="appointment-letter-signatures">
               <p>ईश्वर आपको दीर्घायु, स्वस्थ और सफल जीवन प्रदान करें।<br/><b>॥ ॐ तत्सत् ॥</b></p>
-              <div><span>केंद्रीय कार्यकारिणी के निर्देशानुसार</span><div className="appointment-signature-line"/><b>अधिकृत हस्ताक्षर</b><small>अखिल भारतीय वैदिक धर्म संरक्षक समिति</small></div>
+              <div className="appointment-letter-authority"><span>केंद्रीय कार्यकारिणी के निर्देशानुसार</span><img className="appointment-letter-authority-signature" src="/images/acharya-swami-balaram-muni-signature.png" alt="आचार्य स्वामी बलराम मुनि का हस्ताक्षर"/><b>आचार्य स्वामी बलराम मुनि</b><small>राष्ट्रीय अध्यक्ष</small><small>अखिल भारतीय वैदिक धर्म संरक्षक समिति</small></div>
             </div>
           </main>
           <div className="appointment-letter-footer">॥ वैदिक धर्म ॥ विश्व कल्याण ॥</div>

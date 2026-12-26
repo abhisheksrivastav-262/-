@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createServiceClient } from './auth/admin';
 import { BilingualText } from './language';
+import { OrganizationAccordion } from './organization-accordion';
 
 type OrganizationUnit = {
   id: string;
@@ -332,11 +333,12 @@ export function OrganizationStructure({ structure }: { structure: PublicOrganiza
       <BilingualText as="p" hi="कृपया कुछ देर बाद फिर प्रयास करें।" en="Please try again shortly."/>
     </div>}
 
-    {structure.status === 'ready' && structure.saintMandalaChair.length > 0 && <details className="organization-level">
+    <OrganizationAccordion>
+    {structure.status === 'ready' && structure.saintMandalaChair.length > 0 && <details name="organization-structure-level" className="organization-level">
       <summary><span className="organization-level-number">—</span><span className="organization-level-title"><strong><BilingualText hi="अध्यक्ष सन्त मण्डल" en="Saint Council President"/></strong></span><span className="organization-level-count">{structure.saintMandalaChair.length}</span><span className="organization-level-chevron" aria-hidden="true">⌄</span></summary>
       <div className="organization-units"><OfficeDesignationGrid members={structure.saintMandalaChair.map(({ member }) => member)}/></div>
     </details>}
-    {structure.status === 'ready' && structure.stateChairs.length > 0 && <details className="organization-level">
+    {structure.status === 'ready' && structure.stateChairs.length > 0 && <details name="organization-structure-level" className="organization-level">
       <summary><span className="organization-level-number">—</span><span className="organization-level-title"><strong><BilingualText hi="प्रदेश अध्यक्ष" en="State Presidents"/></strong></span><span className="organization-level-count">{structure.stateChairs.length}</span><span className="organization-level-chevron" aria-hidden="true">⌄</span></summary>
       <div className="organization-units">{structure.stateChairs.map(({ unitName, member }) => <article className="organization-unit" key={member.id}>
         {unitName && <header><h3>{unitName}</h3></header>}
@@ -344,7 +346,7 @@ export function OrganizationStructure({ structure }: { structure: PublicOrganiza
       </article>)}</div>
     </details>}
     <div className="organization-level-list">
-      {structure.levels.map((level) => <details className="organization-level" key={level.number}>
+      {structure.levels.map((level) => <details name="organization-structure-level" className="organization-level" key={level.number}>
         <summary>
           <span className="organization-level-number">{String(level.number).padStart(2, '0')}</span>
           <span className="organization-level-title">
@@ -366,9 +368,10 @@ export function OrganizationStructure({ structure }: { structure: PublicOrganiza
       </details>)}
     </div>
 
-    {structure.status === 'ready' && structure.unassignedMembers.length > 0 && <details className="organization-level organization-unassigned-level">
+    {structure.status === 'ready' && structure.unassignedMembers.length > 0 && <details name="organization-structure-level" className="organization-level organization-unassigned-level">
       <summary><span className="organization-level-number">—</span><span className="organization-level-title"><small><BilingualText hi="इकाई स्थिति" en="Unit status"/></small><strong><BilingualText hi="सक्रिय इकाई उपलब्ध नहीं" en="No active unit assigned"/></strong></span><span className="organization-level-count">{structure.unassignedMembers.length} सदस्य</span><span className="organization-level-chevron" aria-hidden="true">⌄</span></summary>
       <div className="organization-units"><article className="organization-unit"><OfficeDesignationGrid members={structure.unassignedMembers}/></article></div>
     </details>}
+    </OrganizationAccordion>
   </section>;
 }

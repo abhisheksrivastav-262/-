@@ -10,6 +10,7 @@ export type MembershipCard = {
   member_id: string;
   full_name: string;
   mobile: string;
+  address: string | null;
   membership_no: string;
   member_status: string;
   designation: string | null;
@@ -52,6 +53,14 @@ function printCardElement(element: HTMLElement, title: string) {
     .member-card-front-body{display:grid;grid-template-columns:25% 1fr;gap:3mm;min-height:0;padding:2mm 3mm 1mm;align-items:center}.member-card-photo{width:100%;height:94%;overflow:hidden;border:1px solid #e6e1d7;background:#f3f0e8}.member-card-photo>img{display:block;width:100%;height:100%;object-fit:cover}.member-card-photo-fallback{display:grid;width:100%;height:100%;place-content:center;justify-items:center;color:#8b7753}.member-card-photo-fallback span{font-size:8mm}.member-card-photo-fallback small{font-size:2mm}.member-card-person{min-width:0}.member-card-person h2{overflow:hidden;margin:1mm 0;color:#132f50;font-family:Georgia,"Noto Serif Devanagari",serif;font-size:4mm;font-weight:600;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}.member-card-number-panel{display:grid;gap:.5mm;width:max-content;max-width:100%;padding:1mm 2mm;border-left:1mm solid #c87932;background:#fbf4e8}.member-card-number-label{margin:0;color:#73818a;font-size:1.7mm;letter-spacing:.1mm}.member-card-number{color:#a45b27;font-size:2.7mm;letter-spacing:.1mm}.member-card-fields{display:grid;grid-template-columns:1fr 1fr;gap:1mm 2mm;margin-top:1.5mm}.member-card-fields p,.member-card-back-details p{display:grid;gap:.4mm;min-width:0;margin:0}.member-card-fields p:first-child{grid-column:1/-1}.member-card-fields small,.member-card-back-details small{color:#75828a;font-size:1.7mm;text-transform:uppercase}.member-card-fields b,.member-card-back-details b{overflow:hidden;color:#253c4c;font-size:2mm;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
     .member-card-front-footer{display:flex;align-items:center;justify-content:space-between;gap:2mm;padding:0 3mm;background:#f4f0e7;color:#65737d;font-size:1.8mm}.member-card-status{display:inline-flex;align-items:center;gap:1mm;width:max-content;padding:.7mm 1.5mm;border:1px solid #d8e9db;background:#f0f7f1;color:#27623b;font-size:2mm}.member-card-status i{width:1.5mm;height:1.5mm;border-radius:50%;background:currentColor}.status-suspended{border-color:#f0d1a7;background:#fff7e8;color:#905719}.status-inactive{border-color:#e5d8bc;background:#f7f3e9;color:#716044}.status-invalid{border-color:#edc6c1;background:#fff1ef;color:#9b3d36}.member-card-person>.member-card-status{padding:.6mm 1.2mm;font-size:1.8mm}
     .member-id-card-back{display:grid;grid-template-rows:22% 1fr auto 9%;padding:0 3mm 1.5mm;background:linear-gradient(135deg,#fff 0%,#fff 60%,#f5f1e8 100%)}.member-card-back-header{display:flex;align-items:center;justify-content:space-between;margin:0 -3mm;padding:1.5mm 3mm;background:#112c43;color:#fff}.member-card-back-header>div{display:grid;gap:.5mm}.member-card-back-header b{font-size:2.8mm;font-weight:600}.member-card-back-header small{color:#e5c38e;font-size:1.8mm}.member-card-back-header>span{color:#e5c38e;font-size:2.5mm;font-weight:700;letter-spacing:.4mm}.member-card-back-body{display:grid;grid-template-columns:35% 1fr;gap:2mm;align-items:center;padding:.5mm 0}.member-card-qr{display:grid;place-items:center;width:100%;aspect-ratio:1;padding:1mm;border:1px solid #e4dfd3;background:#fff}.member-card-qr img,.member-card-qr svg{display:block;width:100%;height:100%;object-fit:contain}.member-card-back-details{display:grid;gap:1mm}.member-card-back-details .member-card-status{padding:.5mm 1mm;font-size:1.8mm}.member-card-verify-url{overflow-wrap:anywhere;margin-top:.3mm;color:#72808b;font-size:1.7mm;line-height:1.3}.member-card-back-note{padding:1mm 1.5mm;border-left:.6mm solid #d58a3a;background:#f8f5ed;color:#697680;font-size:1.7mm;line-height:1.5}.member-card-back-footer{display:flex;align-items:flex-end;justify-content:space-between;gap:2mm;color:#445d6d;font-size:1.8mm;font-weight:600}.member-card-back-footer span:last-child{font-family:Arial,sans-serif;font-size:1.7mm}
+    .member-card-fields b,.member-card-back-details b{overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+    .member-card-person{align-self:center}.member-card-person h2{white-space:normal;overflow-wrap:anywhere;line-height:1.15;font-size:3.5mm;margin:.6mm 0}
+    .member-card-fields{grid-template-columns:minmax(0,1fr);gap:.6mm;margin-top:1mm}
+    .member-card-front-body{padding:1mm 3mm;gap:2mm}
+    .member-card-back-body{grid-template-columns:29% minmax(0,1fr);gap:1.5mm;min-height:0}
+    .member-card-back-details{min-width:0;gap:.6mm;align-content:center}
+    .member-card-back-details b{font-size:1.8mm}
+    .member-card-back-note{font-size:1.5mm;line-height:1.25;padding:.6mm 1mm}
   </style>`;
   printWindow.document.open();
   printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${window.location.origin}/"><title>${title.replace(/[<&>]/g, '')}</title>${printStyles}</head><body></body></html>`);
@@ -154,6 +163,7 @@ export function MembershipIDCard({ card, canReissue = false, onClose, onReissued
             <p><small>वैधता</small><b>{displayDate(card.valid_until)}</b></p>
             <p><small>वर्तमान स्थिति</small><b className={statusClass(card.status)}><i aria-hidden="true"/> {card.status}</b></p>
             <p className="member-card-verify-url">www.vdssamiti.com/verify</p>
+            <p className="member-card-person-address" style={{ overflowWrap: 'anywhere', fontSize: '1.8mm', lineHeight: 1.2, margin: 0 }}><small>सदस्य का पता</small><b>{card.address || '—'}</b></p>
           </div>
         </div>
         <div className="member-card-back-note">यह कार्ड समिति की संपत्ति है। QR Code में व्यक्तिगत विवरण नहीं है। सत्यापन के लिए आधिकारिक वेबसाइट का उपयोग करें।<br/>मुख्य कार्यालय: मुखिया गली, भूपतवाला, हरिद्वार, उत्तराखंड - 249410</div>

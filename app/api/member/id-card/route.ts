@@ -16,7 +16,7 @@ export async function GET() {
 
   const { data: member, error: memberError } = await db
     .from('members')
-    .select('id,user_id,full_name,mobile,membership_no,status,unit_id,designation_id,photo_path,public_photo,valid_until,approved_at')
+    .select('id,user_id,full_name,mobile,membership_no,status,unit_id,designation_id,photo_path,public_photo,valid_until,approved_at,address_line1,address_line2,tehsil,block,district,state,pincode')
     .eq('user_id', session.user.id)
     .maybeSingle();
   if (memberError) return NextResponse.json({ error: 'सदस्य कार्ड लोड नहीं हो सका।' }, { status: 503 });
@@ -70,6 +70,7 @@ export async function GET() {
       member_id: member.id,
       full_name: member.full_name,
       mobile: member.mobile,
+      address: [member.address_line1, member.address_line2, member.block, member.tehsil, member.district, member.state, member.pincode].filter(Boolean).join(', ') || null,
       membership_no: member.membership_no,
       member_status: member.status,
       designation: designationResult.data?.name || null,
